@@ -115,8 +115,6 @@ jobs:
       - name: Lint frontend-v2
         run: cd ./frontend-v2 && pnpm lint --max-warnings=0
       - name: Typecheck frontend-v2
-        # `next build` only runs in the Docker image build on push to main, so
-        # catch type errors here, before merge.
         run: cd ./frontend-v2 && pnpm exec tsc --noEmit
       - name: Set up database user
         run: |
