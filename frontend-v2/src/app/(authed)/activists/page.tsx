@@ -57,6 +57,8 @@ export default async function ActivistsListPage({ searchParams }: PageProps) {
       queryFn: ({ signal }) =>
         apiClient.searchActivists(initialQueryOptions, signal),
       initialPageParam: undefined as string | undefined,
+      getNextPageParam: (lastPage) =>
+        lastPage.pagination.next_cursor || undefined,
     }),
   )
 
