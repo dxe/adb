@@ -20,7 +20,11 @@ updates:
           - "*"
 
   - package-ecosystem: gomod
-    directory: /server/src
+    directories:
+      - /server/src
+      - /pkg
+      - /cli
+      - /jobs
     schedule:
       interval: weekly
     groups:
