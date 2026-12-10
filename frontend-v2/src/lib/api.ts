@@ -710,7 +710,6 @@ export interface InternationalFormPayload {
   lastName: string
   email: string
   phone: string
-  interest: 'participate' | 'organize'
   involvement: string
   city: string
   state: string

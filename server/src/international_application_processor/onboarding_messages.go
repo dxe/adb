@@ -19,16 +19,6 @@ func globalCoordinatorSignatureHtml() string {
 		globalCoordinator.Name, globalCoordinator.Role)
 }
 
-func networkMemberProgramCoordinatorSignatureHtml() string {
-	return fmt.Sprintf(`
-		<p>
-			<strong>%v</strong><br/>
-			%v<br/>
-			Direct Action Everywhere
-		</p>`,
-		networkMemberProgramCoordinator.Name, networkMemberProgramCoordinator.Role)
-}
-
 func californiaCoordinatorSignatureHtml() string {
 	return fmt.Sprintf(`
 		<p>
@@ -185,15 +175,17 @@ func (b *onboardingEmailMessageBuilder) caOrganizerNotNearAnyChapter() (mailer.M
 			Thank you for your interest in joining the DxE Network.
 			Right now, DxE is actively seeking new organizers and chapters in
 			California.
-			There is no active chapter in your area and I am excited to help you
-			launch one!
+			There is no active chapter in your area yet, but if you’re
+			interested in starting one, I would be excited to help you launch
+			it!
 		</p>`)
 	fmt.Fprintf(&body, `
 		<p>
-			To begin, please find 1-2 other people in your area who might be
-			interested in helping you organize a chapter. Once you have
+			If you’re interested, please find 1-2 other people in your area who
+			might be interested in helping you organize a chapter. Once you have
 			identified them, reach out to me by email at %v to schedule a call.
-			Don’t hesitate to email me with any questions in the meantime.
+			If you’re not sure yet whether starting a chapter is right for you,
+			don’t hesitate to email me with any questions.
 		</p>
 		<p>
 			I’m looking forward to hearing back from you,
@@ -221,9 +213,10 @@ func (b *onboardingEmailMessageBuilder) nonCaOrganizerNotNearAnyChapter() (maile
 	body.WriteString(`
 		<p>
 			Thank you for your interest in joining the DxE Network.
-			I am part of the international coordination (IC) team and I am here
-			to help you start a DxE chapter in your area. Our onboarding process
-			involves four key steps:
+			I am part of the international coordination (IC) team.
+			There isn’t a DxE chapter in your area yet, but if you’re interested
+			in starting one, I am here to help you do it.
+			Our onboarding process involves four key steps:
 		</p>
 		<ol>
 			<li>
@@ -249,11 +242,12 @@ func (b *onboardingEmailMessageBuilder) nonCaOrganizerNotNearAnyChapter() (maile
 		</ol>
 
 		<p>
-			To begin, please find 1-2 other people in your area who are
-			interested in helping you start a DxE chapter. Once you have
+			If you’re interested, please find 1-2 other people in your area who
+			are interested in helping you start a DxE chapter. Once you have
 			identified them, reach out to me by email to schedule our first
 			call.
-			Don’t hesitate to email me with any questions.
+			If you’re not sure yet whether starting a chapter is right for you,
+			don’t hesitate to email me with any questions.
 		</p>
 		<p>
 			I’m looking forward to hearing back from you!
@@ -262,49 +256,13 @@ func (b *onboardingEmailMessageBuilder) nonCaOrganizerNotNearAnyChapter() (maile
 
 	body.WriteString(globalCoordinatorSignatureHtml())
 
-	msg.BodyHTML = body.String()
-
-	return msg, nil
-}
-
-func (b *onboardingEmailMessageBuilder) participantNotNearAnyChapter() (mailer.Message, error) {
-	var msg mailer.Message
-	msg.FromName = networkMemberProgramCoordinator.Name
-	msg.FromAddress = networkMemberProgramCoordinator.Address
-	msg.ToName = b.fullName
-	msg.ToAddress = b.email
-	msg.Subject = "Getting involved with Direct Action Everywhere"
-
-	var body strings.Builder
-	fmt.Fprintf(&body, `<p>Hi %v,</p>`, html.EscapeString(b.firstName))
-
-	body.WriteString(`
-		<p>
-			Thank you for your interest in joining the DxE Network.
-			We recently launched the Network Member Program which is a platform
-			for people who are interested in taking action with DxE but don’t
-			have a chapter near them or have the capacity to organize a chapter
-			themselves.
-			The only steps to complete to officially become a member are:
-		</p>
-		<ol>
-			<li><a href="https://dxe.io/networkmember">Watch a video</a></li>
-			<li><a href="https://dxe.io/networkmemberquiz">Complete a short quiz</a></li>
-		</ol>
-		<p>
-			As a Network Member you’ll be able to connect with other activists
-			around the US and the world, join DxE’s campaigns, receive mentoring
-			to develop your activism skills, and become eligible for financial
-			support to attend events and actions in person.
-		</p>
-		<p>
-			If you have any questions or would like help getting started, just
-			reply to this email—I’m happy to assist. I hope to welcome you to
-			the Network soon!
-		</p>
-	`)
-
-	body.WriteString(networkMemberProgramCoordinatorSignatureHtml())
+	// TODO: Remove this note once Zoe has approved the latest wording of
+	// this email.
+	fmt.Fprintf(&body, `
+		<p style="font-size:11px;color:#808080">
+			Note: The wording of this email was recently updated and is pending
+			review by %v.
+		</p>`, globalCoordinator.Name)
 
 	msg.BodyHTML = body.String()
 

@@ -44,7 +44,6 @@ type InternationalFormData struct {
 	LastName    string  `json:"lastName" db:"last_name"`
 	Email       string  `json:"email" db:"email"`
 	Phone       string  `json:"phone" db:"phone"`
-	Interest    string  `json:"interest" db:"interest"`       // "organize" or "participate"
 	Skills      string  `json:"skills" db:"skills"`           // Deprecated
 	Involvement string  `json:"involvement" db:"involvement"` // skills and interests
 	City        string  `json:"city" db:"city"`
@@ -119,9 +118,9 @@ func SubmitInterestForm(db *sqlx.DB, formData InterestFormData) error {
 
 func SubmitInternationalForm(db *sqlx.DB, formData InternationalFormData) error {
 	_, err := db.NamedExec(`INSERT INTO form_international
-		(first_name, last_name, email, phone, interest, skills, involvement, city, state, country, lat, lng)
+		(first_name, last_name, email, phone, skills, involvement, city, state, country, lat, lng)
 		VALUES
-		(:first_name, :last_name, :email, :phone, :interest, :skills, :involvement, :city, :state, :country, :lat, :lng)
+		(:first_name, :last_name, :email, :phone, :skills, :involvement, :city, :state, :country, :lat, :lng)
 		`, formData)
 
 	if err != nil {
@@ -148,7 +147,7 @@ func SubmitInternationalForm(db *sqlx.DB, formData InternationalFormData) error 
 }
 
 func GetInternationalFormSubmissionsToEmail(db *sqlx.DB) ([]InternationalFormData, error) {
-	query := `SELECT id, first_name, last_name, email, phone, interest, involvement, city, state, country, lat, lng
+	query := `SELECT id, first_name, last_name, email, phone, involvement, city, state, country, lat, lng
 from form_international WHERE form_submitted is not null AND email_sent is null`
 
 	var submissions []InternationalFormData

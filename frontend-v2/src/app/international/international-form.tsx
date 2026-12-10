@@ -32,18 +32,14 @@ const formSchema = z.object({
     .email('Enter a valid email'),
   phone: z.string().trim().min(1, 'Phone is required').max(35),
   location: citySchema.nullable(),
-  interest: z.enum(['participate', 'organize']).nullable(),
   termsAgreed: z.boolean(),
   involvement: z.string().max(500),
 })
 
-// Requires the location/interest/terms choices at submit time.
+// Requires the location/terms choices at submit time.
 const formSubmitSchema = formSchema.extend({
   location: z.custom<CityValue>((v) => v != null, {
     message: 'Please choose your city from the dropdown list.',
-  }),
-  interest: z.enum(['participate', 'organize'], {
-    message: "Please choose whether you'd like to participate or organize.",
   }),
   termsAgreed: z.literal(true, { message: 'You must agree to the terms.' }),
 })
@@ -57,7 +53,6 @@ const defaultValues: FormValues = {
   email: '',
   phone: '',
   location: null,
-  interest: null,
   termsAgreed: false,
   involvement: '',
 }
@@ -85,7 +80,6 @@ export function InternationalForm() {
         lastName: values.lastName,
         email: values.email,
         phone: values.phone,
-        interest: values.interest,
         involvement: values.involvement,
         city: values.location.city,
         state: values.location.state,
@@ -263,43 +257,6 @@ export function InternationalForm() {
               </p>
             )}
           </div>
-        )}
-      </form.Field>
-
-      <form.Field name="interest">
-        {(field) => (
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">
-              What are you most interested in?
-            </legend>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="interest"
-                value="participate"
-                checked={field.state.value === 'participate'}
-                onChange={() => field.handleChange('participate')}
-                className="text-primary focus:ring-ring"
-              />
-              I&apos;d like to participate
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="interest"
-                value="organize"
-                checked={field.state.value === 'organize'}
-                onChange={() => field.handleChange('organize')}
-                className="text-primary focus:ring-ring"
-              />
-              I&apos;d like to organize or start a chapter
-            </label>
-            {field.state.meta.errors[0] && (
-              <p className="text-sm text-destructive">
-                {field.state.meta.errors[0]?.message}
-              </p>
-            )}
-          </fieldset>
         )}
       </form.Field>
 
