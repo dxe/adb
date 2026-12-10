@@ -14,7 +14,6 @@ func NewInternationalFormDataBuilder() *InternationalFormDataBuilder {
 			LastName:    "DefaultLastName",
 			Email:       "default@example.com",
 			Phone:       "1234567890",
-			Interest:    "DefaultInterest",
 			Involvement: "DefaultInvolvement",
 			City:        "DefaultCity",
 			State:       "DefaultState",
@@ -45,11 +44,6 @@ func (b *InternationalFormDataBuilder) WithEmail(email string) *InternationalFor
 
 func (b *InternationalFormDataBuilder) WithPhone(phone string) *InternationalFormDataBuilder {
 	b.formData.Phone = phone
-	return b
-}
-
-func (b *InternationalFormDataBuilder) WithInterest(interest string) *InternationalFormDataBuilder {
-	b.formData.Interest = interest
 	return b
 }
 

@@ -17,13 +17,12 @@ type onboardingEmailMessageBuilder struct {
 	fullName            string // Sanitized (but not HTML-escaped)
 	email               string // Format validated
 	state               string // Sanitized
-	interestUnsanitized string
 	formDataUnsanitized model.InternationalFormData
 }
 
 // onboardingEmailType represents the email templates used to email the
 // responder. Each template is specific to factors such as the responder's
-// location, nearby chapter, and level of interest.
+// location and nearby chapter.
 type onboardingEmailType int
 
 const (
@@ -31,7 +30,6 @@ const (
 	nearNonSFBayChapter
 	caOrganizerNotNearAnyChapter
 	nonCaOrganizerNotNearAnyChapter
-	participantNotNearAnyChapter
 )
 
 func buildOnboardingEmailMessage(formData model.InternationalFormData, chapter *model.ChapterWithToken, nextEvent *model.ExternalEvent) (*mailer.Message, error) {
@@ -46,7 +44,6 @@ func buildOnboardingEmailMessage(formData model.InternationalFormData, chapter *
 	email := formData.Email
 
 	state := sanitizeAndNormalizeState(formData.State)
-	interestUnsanitized := formData.Interest
 
 	builder := onboardingEmailMessageBuilder{
 		chapter,
@@ -55,7 +52,6 @@ func buildOnboardingEmailMessage(formData model.InternationalFormData, chapter *
 		fullName,
 		email,
 		state,
-		interestUnsanitized,
 		formData,
 	}
 
@@ -71,7 +67,6 @@ func (b *onboardingEmailMessageBuilder) build() (*mailer.Message, error) {
 		nearNonSFBayChapter:             (*onboardingEmailMessageBuilder).nearNonSFBayChapter,
 		caOrganizerNotNearAnyChapter:    (*onboardingEmailMessageBuilder).caOrganizerNotNearAnyChapter,
 		nonCaOrganizerNotNearAnyChapter: (*onboardingEmailMessageBuilder).nonCaOrganizerNotNearAnyChapter,
-		participantNotNearAnyChapter:    (*onboardingEmailMessageBuilder).participantNotNearAnyChapter,
 	}
 
 	builder, found := builders[emailType]
@@ -103,14 +98,10 @@ func (b *onboardingEmailMessageBuilder) getOnboardingEmailType() onboardingEmail
 		return nearNonSFBayChapter
 	}
 
-	if b.interestUnsanitized == "organize" {
-		if stateIsCalifornia(b.state) {
-			return caOrganizerNotNearAnyChapter
-		}
-		return nonCaOrganizerNotNearAnyChapter
+	if stateIsCalifornia(b.state) {
+		return caOrganizerNotNearAnyChapter
 	}
-
-	return participantNotNearAnyChapter
+	return nonCaOrganizerNotNearAnyChapter
 }
 
 func buildFormResponsesSummary(formDataUnsanitized model.InternationalFormData, chapter *model.ChapterWithToken) string {
@@ -129,7 +120,6 @@ func buildFormResponsesSummary(formDataUnsanitized model.InternationalFormData, 
 	fmt.Fprintf(&body, "<p>Email: %s</p>", html.EscapeString(formDataUnsanitized.Email))
 	fmt.Fprintf(&body, "<p>Phone: %s</p>", html.EscapeString(formDataUnsanitized.Phone))
 	fmt.Fprintf(&body, "<p>City: %s</p>", html.EscapeString(cityUnsanitized))
-	fmt.Fprintf(&body, "<p>Interest: %s</p>", html.EscapeString(formDataUnsanitized.Interest))
 	fmt.Fprintf(&body, "<p>Involvement: %s</p>", html.EscapeString(formDataUnsanitized.Involvement))
 	fmt.Fprintf(&body, "<p>Nearby chapter: %s</p>", chapterName)
 	body.WriteString("</div>")

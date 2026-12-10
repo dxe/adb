@@ -21,12 +21,11 @@ var enableMailerIntegrationTest = flag.Bool("intl-application-mailer-integration
 
 var verificationStrategy = writeEmailMsgToFile
 
-func makeFormData(state string, interest string) model.InternationalFormData {
+func makeFormData(state string) model.InternationalFormData {
 	return testfixtures.NewInternationalFormDataBuilder().
 		WithFirstName("John").
 		WithLastName("Doe").
 		WithState(state).
-		WithInterest(interest).
 		Build()
 }
 
@@ -88,7 +87,7 @@ func TestMailIntegration(t *testing.T) {
 
 	t.Run("SendsSFBayEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
-			makeFormData("CA", "participate"),
+			makeFormData("CA"),
 			makeSfBayChapter(),
 			makeEvent())
 		assert.NoError(t, err)
@@ -99,7 +98,7 @@ func TestMailIntegration(t *testing.T) {
 
 	t.Run("SendsNearbyChapterEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
-			makeFormData("ZZ", "participate"),
+			makeFormData("ZZ"),
 			testfixtures.NewChapterBuilder().Build(),
 			makeEvent())
 		assert.NoError(t, err)
@@ -108,36 +107,18 @@ func TestMailIntegration(t *testing.T) {
 		assert.NoError(t, err)
 	})
 
-	t.Run("SendsCAOrganizerEmail", func(t *testing.T) {
+	t.Run("SendsCANoNearbyChapterEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
-			makeFormData("CA", "organize"), nil, nil)
+			makeFormData("CA"), nil, nil)
 		assert.NoError(t, err)
 
 		err = verificationStrategy(msg, t)
 		assert.NoError(t, err)
 	})
 
-	t.Run("SendsNonCAOrganizerEmail", func(t *testing.T) {
+	t.Run("SendsNonCANoNearbyChapterEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
-			makeFormData("ZZ", "organize"), nil, nil)
-		assert.NoError(t, err)
-
-		err = verificationStrategy(msg, t)
-		assert.NoError(t, err)
-	})
-
-	t.Run("SendsCAParticipatantEmail", func(t *testing.T) {
-		msg, err := buildOnboardingEmailMessage(
-			makeFormData("CA", "participate"), nil, nil)
-		assert.NoError(t, err)
-
-		err = verificationStrategy(msg, t)
-		assert.NoError(t, err)
-	})
-
-	t.Run("SendsNonCAParticipantEmail", func(t *testing.T) {
-		msg, err := buildOnboardingEmailMessage(
-			makeFormData("ZZ", "participate"), nil, nil)
+			makeFormData("ZZ"), nil, nil)
 		assert.NoError(t, err)
 
 		err = verificationStrategy(msg, t)

@@ -198,7 +198,6 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				WithFirstName("John").
 				WithLastName("Doe").
 				WithEmail("john.doe@example.com").
-				WithInterest("organize").
 				WithState("CA").
 				Build()
 
@@ -226,7 +225,6 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				WithFirstName("John").
 				WithLastName("Doe").
 				WithEmail("john.doe@example.com").
-				WithInterest("organize").
 				WithState("ZZ").
 				Build()
 
@@ -244,33 +242,6 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 			assert.Equal(t, "Getting involved with Direct Action Everywhere", msg.Subject)
 			assert.Contains(t, msg.BodyHTML, "Hi John,")
 			assert.Contains(t, msg.BodyHTML, "I am part of the international coordination (IC) team")
-		})
-	})
-
-	t.Run("ForParticipantNotNearAnyChapter", func(t *testing.T) {
-		t.Run("ContainsBasicInfo", func(t *testing.T) {
-			// Arrange
-			formData := testfixtures.NewInternationalFormDataBuilder().
-				WithFirstName("John").
-				WithLastName("Doe").
-				WithEmail("john.doe@example.com").
-				WithInterest("participate").
-				Build()
-
-			// Act
-			msg, err := buildOnboardingEmailMessage(formData, nil, nil)
-
-			// Assert
-			assert.NoError(t, err)
-			assert.NotNil(t, msg)
-			assert.Equal(t, networkMemberProgramCoordinator.Name, msg.FromName)
-			assert.Equal(t, networkMemberProgramCoordinator.Address, msg.FromAddress)
-			assert.Contains(t, msg.BCC, networkMemberProgramCoordinator.Address)
-			assert.Equal(t, "John Doe", msg.ToName)
-			assert.Equal(t, "john.doe@example.com", msg.ToAddress)
-			assert.Equal(t, "Getting involved with Direct Action Everywhere", msg.Subject)
-			assert.Contains(t, msg.BodyHTML, "Hi John,")
-			assert.Contains(t, msg.BodyHTML, "Network Member Program")
 		})
 	})
 
@@ -298,6 +269,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 			require.Contains(t, msg.BodyHTML, "Phone: 123-456-7890")
 			require.Contains(t, msg.BodyHTML, "City: City1, NY, USA")
 			require.Contains(t, msg.BodyHTML, "Nearby chapter: none")
+			require.NotContains(t, msg.BodyHTML, "Interest:")
 		})
 
 		t.Run("ContainsNearbyChapter", func(t *testing.T) {
