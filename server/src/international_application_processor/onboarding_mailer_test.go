@@ -39,6 +39,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 			assert.Equal(t, sfBayCoordinator.Name, msg.FromName)
 			assert.Equal(t, sfBayCoordinator.Address, msg.FromAddress)
 			assert.Contains(t, msg.BCC, sfBayCoordinator.Address)
+			assert.Equal(t, []string{"development@directactioneverywhere.com"}, msg.CC)
 			assert.Equal(t, "John Doe", msg.ToName)
 			assert.Equal(t, "john.doe@example.com", msg.ToAddress)
 			assert.Equal(t, "Join your local Direct Action Everywhere chapter!", msg.Subject)
