@@ -36,6 +36,7 @@ func (b *onboardingEmailMessageBuilder) nearSFBayChapter() (mailer.Message, erro
 	msg.FromAddress = sfBayCoordinator.Address
 	msg.ToName = b.fullName
 	msg.ToAddress = b.email
+	msg.CC = []string{"development@directactioneverywhere.com"}
 	msg.Subject = "Join your local Direct Action Everywhere chapter!"
 
 	var body strings.Builder
