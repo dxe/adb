@@ -257,14 +257,6 @@ func (b *onboardingEmailMessageBuilder) nonCaOrganizerNotNearAnyChapter() (maile
 
 	body.WriteString(globalCoordinatorSignatureHtml())
 
-	// TODO: Remove this note once Zoe has approved the latest wording of
-	// this email.
-	fmt.Fprintf(&body, `
-		<p style="font-size:11px;color:#808080">
-			Note: The wording of this email was recently updated and is pending
-			review by %v.
-		</p>`, globalCoordinator.Name)
-
 	msg.BodyHTML = body.String()
 
 	return msg, nil
