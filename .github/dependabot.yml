@@ -23,6 +23,9 @@ updates:
       # Stay on the TypeScript v6 line: upgrading to v7 breaks ESLint.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+    # The all-npm PR also gets a full in-range lockfile refresh pushed to it
+    # (fixes transitive vulns Dependabot can't): see
+    # workflows/dependabot-lockfile-refresh.yml.
     groups:
       all-npm:
         patterns:
