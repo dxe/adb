@@ -1,0 +1,96 @@
+name: Dependabot lockfile refresh
+
+# Dependabot's weekly npm PR only bumps direct dependencies, and its security
+# updates can't fix transitive dependencies in a pnpm lockfile (it never
+# re-resolves within the parents' ranges). So vulnerable transitive versions
+# stay pinned in pnpm-lock.yaml indefinitely.
+#
+# This piggybacks on the weekly `all-npm` group PR: whenever Dependabot opens
+# or rebases it, re-resolve every dependency in frontend-v2/pnpm-lock.yaml to
+# the newest version its declared range allows (package.json is untouched) and
+# push the result to the same PR.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    branches: [main]
+    paths:
+      - "frontend-v2/package.json"
+      - "frontend-v2/pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    # Only Dependabot's own pushes to its weekly group PR. Our push below uses
+    # GITHUB_TOKEN, which doesn't trigger workflows, so this can't loop.
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      startsWith(github.head_ref, 'dependabot/npm_and_yarn/frontend-v2/all-npm-')
+    runs-on: ubuntu-latest
+    permissions:
+      # Push the refreshed lockfile to the PR branch.
+      contents: write
+      # Dispatch the Build workflow for the new commit (see last step).
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+      - name: Set up Node.js and pnpm (versions from mise.toml)
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          install_args: node pnpm
+      - name: Refresh lockfile within declared ranges
+        working-directory: frontend-v2
+        run: pnpm update -r --lockfile-only --no-save
+      - name: Commit and push
+        id: push
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if git diff --quiet -- frontend-v2/pnpm-lock.yaml; then
+            echo "Lockfile already up to date."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Package versions that changed, e.g. "cross-spawn@7.0.6 -> 7.1.2",
+          # from the lockfile's `packages:`/`snapshots:` keys (deduped).
+          changes=$(git diff -U0 -- frontend-v2/pnpm-lock.yaml \
+            | grep -E "^[-+]  '?[^ ']+@[0-9][^(:]*'?:( \{\})?$" \
+            | sed -E "s/^([-+])  '?(.+)@([^@':]+)'?:( \{\})?$/\1 \2 \3/" \
+            | sort -u \
+            | awk '$1=="-"{old[$2]=old[$2] (old[$2]?", ":"") $3} $1=="+"{new[$2]=new[$2] (new[$2]?", ":"") $3}
+                   END{for(p in new) if(old[p]) print p "@" old[p] " -> " new[p]; else print p "@" new[p] " (new)";
+                       for(p in old) if(!new[p]) print p "@" old[p] " (removed)"}' \
+            | sort)
+          {
+            echo "## Lockfile changes"
+            echo '```'
+            echo "$changes"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend-v2/pnpm-lock.yaml
+          git commit -q -F - <<EOF
+          build(deps): refresh frontend-v2 lockfile within declared ranges
+
+          $changes
+          EOF
+          git push origin "HEAD:$HEAD_REF"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      # Pushes made with GITHUB_TOKEN don't trigger `pull_request` runs, so the
+      # new head commit would have no checks. workflow_dispatch is exempt from
+      # that rule; its checks attach to the same commit and satisfy the PR.
+      - name: Run Build on the refreshed commit
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: gh workflow run main.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_REF"
