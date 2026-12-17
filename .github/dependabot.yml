@@ -4,6 +4,7 @@ updates:
     directory: /frontend-v2
     schedule:
       interval: weekly
+      day: wednesday
     ignore:
       # Pin ESLint to the v9 line: Next.js isn't compatible with ESLint 10 yet.
       - dependency-name: "eslint"
@@ -27,6 +28,7 @@ updates:
       - /jobs
     schedule:
       interval: weekly
+      day: monday
     groups:
       all-gomod:
         patterns:
@@ -36,6 +38,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: friday
     groups:
       all-actions:
         patterns:
