@@ -59,30 +59,10 @@ jobs:
             echo "pushed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Package versions that changed, e.g. "cross-spawn@7.0.6 -> 7.1.2",
-          # from the lockfile's `packages:`/`snapshots:` keys (deduped).
-          changes=$(git diff -U0 -- frontend-v2/pnpm-lock.yaml \
-            | grep -E "^[-+]  '?[^ ']+@[0-9][^(:]*'?:( \{\})?$" \
-            | sed -E "s/^([-+])  '?(.+)@([^@':]+)'?:( \{\})?$/\1 \2 \3/" \
-            | sort -u \
-            | awk '$1=="-"{old[$2]=old[$2] (old[$2]?", ":"") $3} $1=="+"{new[$2]=new[$2] (new[$2]?", ":"") $3}
-                   END{for(p in new) if(old[p]) print p "@" old[p] " -> " new[p]; else print p "@" new[p] " (new)";
-                       for(p in old) if(!new[p]) print p "@" old[p] " (removed)"}' \
-            | sort)
-          {
-            echo "## Lockfile changes"
-            echo '```'
-            echo "$changes"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add frontend-v2/pnpm-lock.yaml
-          git commit -q -F - <<EOF
-          build(deps): refresh frontend-v2 lockfile within declared ranges
-
-          $changes
-          EOF
+          git commit -q -m "build(deps): refresh frontend-v2 lockfile within declared ranges"
           git push origin "HEAD:$HEAD_REF"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
       # Pushes made with GITHUB_TOKEN don't trigger `pull_request` runs, so the
