@@ -1,4 +1,12 @@
 version: 2
+
+multi-ecosystem-groups:
+  # Go modules and GitHub Actions share one weekly PR.
+  go-and-ci:
+    schedule:
+      interval: weekly
+      day: monday
+
 updates:
   - package-ecosystem: npm
     directory: /frontend-v2
@@ -26,20 +34,12 @@ updates:
       - /pkg
       - /cli
       - /jobs
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      all-gomod:
-        patterns:
-          - "*"
+    patterns:
+      - "*"
+    multi-ecosystem-group: go-and-ci
 
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      all-actions:
-        patterns:
-          - "*"
+    patterns:
+      - "*"
+    multi-ecosystem-group: go-and-ci
