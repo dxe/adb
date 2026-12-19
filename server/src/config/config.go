@@ -30,7 +30,6 @@ var (
 	LogLevel          = 1
 
 	CookieSecret = mustGetenv("COOKIE_SECRET", "some-fake-secret", true)
-	CsrfAuthKey  = mustGetenv("CSRF_AUTH_KEY", "", true)
 
 	TemplatesDirectory = mustGetenv("TEMPLATES_DIRECTORY", "./templates", false)
 	StaticDirectory    = mustGetenv("STATIC_DIRECTORY", "./static", false)

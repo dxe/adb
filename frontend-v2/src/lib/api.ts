@@ -33,7 +33,6 @@ export const API_PATH = {
   ACTIVIST_MERGE: 'activist/merge',
   INTERACTION_SAVE: 'interaction/save',
   USER_ME: 'user/me',
-  CSRF_TOKEN: 'api/csrf-token',
   CHAPTER_LIST: 'chapter/list',
   CHAPTER_SAVE: 'chapter/save',
   CHAPTER_DELETE: 'chapter/delete',
@@ -91,11 +90,6 @@ const AuthedUserResp = z.object({
   // (not null/undefined) so consumers keep a plain `string` and treat the
   // not-configured case as a simple falsy check rather than a null guard.
   googlePlacesApiKey: z.string().optional().default(''),
-})
-
-const CsrfTokenResp = z.object({
-  status: z.literal('success'),
-  csrfToken: z.string(),
 })
 
 const ChapterListResp = z.object({
@@ -728,52 +722,6 @@ export class HTTPStatusError extends Error {
   }
 }
 
-// Module-level cache for the CSRF token, shared across ApiClient instances.
-let _csrfTokenCache: string | undefined
-let _csrfTokenPending: Promise<string | undefined> | null = null
-
-async function getCsrfToken(client: ApiClient): Promise<string | undefined> {
-  if (typeof window === 'undefined') return undefined
-  if (_csrfTokenCache !== undefined) return _csrfTokenCache
-  if (!_csrfTokenPending) {
-    _csrfTokenPending = client.fetchCsrfToken().then(
-      (token) => {
-        _csrfTokenCache = token
-        _csrfTokenPending = null
-        return token
-      },
-      () => {
-        _csrfTokenPending = null
-        return undefined
-      },
-    )
-  }
-  return _csrfTokenPending
-}
-
-// Drops the cached token so the next getCsrfToken() refetches from the server.
-function invalidateCsrfToken() {
-  _csrfTokenCache = undefined
-  _csrfTokenPending = null
-}
-
-// Whether the given error is a 403 caused by a rejected CSRF token.
-// Distinguishes from authorization 403.
-function isCsrfRejection(err: unknown): boolean {
-  return (
-    err instanceof HTTPError &&
-    err.response.status === 403 &&
-    typeof err.data === 'string' &&
-    // The CSRF middleware's body is "Forbidden - <reason>" and its token
-    // reasons contain "CSRF".
-    err.data.includes('CSRF')
-  )
-}
-
-export function preloadCsrfToken() {
-  void getCsrfToken(new ApiClient())
-}
-
 export class ApiClient {
   private client: KyInstance
 
@@ -828,38 +776,6 @@ export class ApiClient {
       .get(API_PATH.STATIC_RESOURCE_HASH, { signal })
       .json()
     return StaticResourcesHashResp.parse(resp)
-  }
-
-  async fetchCsrfToken(signal?: AbortSignal) {
-    try {
-      const resp = await this.client.get(API_PATH.CSRF_TOKEN, { signal }).json()
-      return CsrfTokenResp.parse(resp).csrfToken
-    } catch (err) {
-      return this.handleKyError(err)
-    }
-  }
-
-  private getCsrfToken(): Promise<string | undefined> {
-    return getCsrfToken(this)
-  }
-
-  // Runs a CSRF-protected request, passing `run` the current token to attach as
-  // the X-CSRF-Token header.
-  //
-  // If the token has gone stale and the request is rejected for CSRF, refetches
-  // a fresh token and retries once. Other errors propagate untouched.
-  private async withCsrf<T>(
-    run: (csrfToken: string | undefined) => Promise<T>,
-  ): Promise<T> {
-    try {
-      return await run(await this.getCsrfToken())
-    } catch (err) {
-      if (isCsrfRejection(err)) {
-        invalidateCsrfToken()
-        return await run(await this.getCsrfToken())
-      }
-      throw err
-    }
   }
 
   getActivistNames = async (signal?: AbortSignal) => {
@@ -1014,16 +930,13 @@ export class ApiClient {
     signal?: AbortSignal,
   ) => {
     try {
-      const activist = await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .patch(`${API_PATH.ACTIVIST_GET}/${activistId}`, {
-            json: patch,
-            headers: { 'X-CSRF-Token': csrfToken },
-            signal,
-          })
-          .json()
-        return ActivistGetResp.parse(resp).activist
-      })
+      const resp = await this.client
+        .patch(`${API_PATH.ACTIVIST_GET}/${activistId}`, {
+          json: patch,
+          signal,
+        })
+        .json()
+      const activist = ActivistGetResp.parse(resp).activist
       fillActivistBlankFields(activist)
       return activist
     } catch (err) {
@@ -1050,16 +963,13 @@ export class ApiClient {
     signal?: AbortSignal,
   ) => {
     try {
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .post(API_PATH.ACTIVISTS_ASSIGN, {
-            json: { activist_ids: activistIds, assigned_to: assignedTo },
-            headers: { 'X-CSRF-Token': csrfToken },
-            signal,
-          })
-          .json()
-        return ActivistsAssignResp.parse(resp)
-      })
+      const resp = await this.client
+        .post(API_PATH.ACTIVISTS_ASSIGN, {
+          json: { activist_ids: activistIds, assigned_to: assignedTo },
+          signal,
+        })
+        .json()
+      return ActivistsAssignResp.parse(resp)
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1067,7 +977,6 @@ export class ApiClient {
 
   hideActivist = async (activistId: number, signal?: AbortSignal) => {
     try {
-      // TODO: pass X-CSRF-Token header once the backend requires it for this endpoint.
       const resp = await this.client
         .post(API_PATH.ACTIVIST_HIDE, {
           json: { id: activistId },
@@ -1087,7 +996,6 @@ export class ApiClient {
     signal?: AbortSignal,
   ) => {
     try {
-      // TODO: pass X-CSRF-Token header once the backend requires it for this endpoint.
       const resp = await this.client
         .post(API_PATH.ACTIVIST_MERGE, {
           json: {
@@ -1108,16 +1016,13 @@ export class ApiClient {
   // activist and timeline queries instead of trusting a second shape here.
   saveInteraction = async (payload: SaveInteractionInput) => {
     try {
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .post(API_PATH.INTERACTION_SAVE, {
-            json: payload,
-            headers: { 'X-CSRF-Token': csrfToken },
-          })
-          .json()
-        this.throwIfApiError(resp)
-        return SuccessResp.parse(resp)
-      })
+      const resp = await this.client
+        .post(API_PATH.INTERACTION_SAVE, {
+          json: payload,
+        })
+        .json()
+      this.throwIfApiError(resp)
+      return SuccessResp.parse(resp)
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1163,11 +1068,9 @@ export class ApiClient {
   // branch by whether ChapterID is present.
   saveChapterAdmin = async (payload: Partial<ChapterAdmin>) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.CHAPTER_SAVE, {
           json: payload,
-          headers: { 'X-CSRF-Token': csrfToken },
         })
         .json()
       this.throwIfApiError(resp)
@@ -1179,11 +1082,9 @@ export class ApiClient {
 
   deleteChapterAdmin = async (chapterId: number) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.CHAPTER_DELETE, {
           json: { chapter_id: chapterId },
-          headers: { 'X-CSRF-Token': csrfToken },
         })
         .json()
       this.throwIfApiError(resp)
@@ -1226,15 +1127,12 @@ export class ApiClient {
 
   createUser = async (payload: UserWithoutId) => {
     try {
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .post(API_PATH.USERS, {
-            json: payload,
-            headers: { 'X-CSRF-Token': csrfToken },
-          })
-          .json()
-        return UserSaveResp.parse(resp).user
-      })
+      const resp = await this.client
+        .post(API_PATH.USERS, {
+          json: payload,
+        })
+        .json()
+      return UserSaveResp.parse(resp).user
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1242,15 +1140,12 @@ export class ApiClient {
 
   updateUser = async (payload: User) => {
     try {
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .put(`${API_PATH.USERS}/${payload.id}`, {
-            json: payload,
-            headers: { 'X-CSRF-Token': csrfToken },
-          })
-          .json()
-        return UserSaveResp.parse(resp).user
-      })
+      const resp = await this.client
+        .put(`${API_PATH.USERS}/${payload.id}`, {
+          json: payload,
+        })
+        .json()
+      return UserSaveResp.parse(resp).user
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1258,16 +1153,13 @@ export class ApiClient {
 
   sendTestEmail = async (email: string) => {
     try {
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .post(API_PATH.ADMIN_SEND_TEST_EMAIL, {
-            json: { email },
-            headers: { 'X-CSRF-Token': csrfToken },
-          })
-          .json()
-        this.throwIfApiError(resp)
-        return SuccessResp.parse(resp)
-      })
+      const resp = await this.client
+        .post(API_PATH.ADMIN_SEND_TEST_EMAIL, {
+          json: { email },
+        })
+        .json()
+      this.throwIfApiError(resp)
+      return SuccessResp.parse(resp)
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1286,16 +1178,13 @@ export class ApiClient {
 
   saveEvent = async (payload: SaveEventParams) => {
     try {
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .post(API_PATH.EVENT_SAVE, {
-            json: payload,
-            headers: { 'X-CSRF-Token': csrfToken },
-          })
-          .json()
-        this.throwIfApiError(resp)
-        return EventSaveResp.parse(resp)
-      })
+      const resp = await this.client
+        .post(API_PATH.EVENT_SAVE, {
+          json: payload,
+        })
+        .json()
+      this.throwIfApiError(resp)
+      return EventSaveResp.parse(resp)
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1303,16 +1192,13 @@ export class ApiClient {
 
   saveCoaching = async (payload: SaveEventParams) => {
     try {
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .post(API_PATH.COACHING_SAVE, {
-            json: payload,
-            headers: { 'X-CSRF-Token': csrfToken },
-          })
-          .json()
-        this.throwIfApiError(resp)
-        return EventSaveResp.parse(resp)
-      })
+      const resp = await this.client
+        .post(API_PATH.COACHING_SAVE, {
+          json: payload,
+        })
+        .json()
+      this.throwIfApiError(resp)
+      return EventSaveResp.parse(resp)
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1365,16 +1251,13 @@ export class ApiClient {
   deleteEvent = async (eventId: number) => {
     try {
       const body = new URLSearchParams({ event_id: String(eventId) })
-      return await this.withCsrf(async (csrfToken) => {
-        const resp = await this.client
-          .post(API_PATH.EVENT_DELETE, {
-            body,
-            headers: { 'X-CSRF-Token': csrfToken },
-          })
-          .json()
-        this.throwIfApiError(resp)
-        return SuccessResp.parse(resp)
-      })
+      const resp = await this.client
+        .post(API_PATH.EVENT_DELETE, {
+          body,
+        })
+        .json()
+      this.throwIfApiError(resp)
+      return SuccessResp.parse(resp)
     } catch (err) {
       return this.handleKyError(err)
     }
@@ -1422,11 +1305,9 @@ export class ApiClient {
 
   saveWorkingGroup = async (payload: WorkingGroupSavePayload) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.WORKING_GROUP_SAVE, {
           json: payload,
-          headers: { 'X-CSRF-Token': csrfToken },
         })
         .json()
       this.throwIfApiError(resp)
@@ -1438,11 +1319,9 @@ export class ApiClient {
 
   deleteWorkingGroup = async (workingGroupId: number) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.WORKING_GROUP_DELETE, {
           json: { working_group_id: workingGroupId },
-          headers: { 'X-CSRF-Token': csrfToken },
         })
         .json()
       this.throwIfApiError(resp)
@@ -1479,11 +1358,9 @@ export class ApiClient {
 
   saveCircle = async (payload: SaveCircleParams, signal?: AbortSignal) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.CIRCLE_SAVE, {
           json: payload,
-          headers: { 'X-CSRF-Token': csrfToken },
           signal,
         })
         .json()
@@ -1496,11 +1373,9 @@ export class ApiClient {
 
   deleteCircle = async (circleId: number) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.CIRCLE_DELETE, {
           json: { circle_id: circleId },
-          headers: { 'X-CSRF-Token': csrfToken },
         })
         .json()
       this.throwIfApiError(resp)
@@ -1529,11 +1404,9 @@ export class ApiClient {
 
   featureExternalEvent = async (id: string, featured: boolean) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.EXTERNAL_EVENT_FEATURE, {
           json: { id, featured },
-          headers: { 'X-CSRF-Token': csrfToken },
         })
         .json()
       this.throwIfApiError(resp)
@@ -1545,11 +1418,9 @@ export class ApiClient {
 
   cancelExternalEvent = async (id: string) => {
     try {
-      const csrfToken = await this.getCsrfToken()
       const resp = await this.client
         .post(API_PATH.EXTERNAL_EVENT_CANCEL, {
           json: { id },
-          headers: { 'X-CSRF-Token': csrfToken },
         })
         .json()
       this.throwIfApiError(resp)

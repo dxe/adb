@@ -31,7 +31,6 @@ import (
 	"github.com/dxe/adb/pkg/shared"
 	"github.com/dxe/adb/survey_mailer"
 	"github.com/dxe/adb/transport"
-	"github.com/gorilla/csrf"
 	"github.com/gorilla/mux"
 	"github.com/gorilla/sessions"
 	"github.com/jmoiron/sqlx"
@@ -81,6 +80,8 @@ const authSessionMaxAgeSeconds = 10 * // days
 // Cookie attributes. The browser identifies cookies by name + path + domain, so
 // these must stay in sync in all places they are used.
 const (
+	// Legacy cookie set by the former gorilla/csrf middleware. Only cleared on
+	// logout now; nothing reads it.
 	csrfCookieName = "_gorilla_csrf"
 	csrfCookiePath = "/"
 
@@ -248,33 +249,16 @@ func router() (*mux.Router, *sqlx.DB) {
 	activistRepo := persistence.NewActivistRepository(db)
 	externalEventRepo := persistence.NewExternalEventRepository(db)
 	main := MainController{db: db, userRepo: userRepo, activistRepo: activistRepo, externalEventRepo: externalEventRepo}
-	csrfProtect := csrf.Protect(
-		[]byte(config.CsrfAuthKey),
-		csrf.CookieName(csrfCookieName),
-		csrf.Secure(config.IsProd), // disable secure flag in dev
-		csrf.Path(csrfCookiePath),
-		csrf.ErrorHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			log.Printf("csrfMiddleware: validation failed for %s %s: %v", r.Method, r.URL.Path, csrf.FailureReason(r))
-			http.Error(w, fmt.Sprintf("%s - %s", http.StatusText(http.StatusForbidden), csrf.FailureReason(r)), http.StatusForbidden)
-		})),
-	)
-	// Workaround for https://github.com/gorilla/csrf/issues/190
-	// gorilla/csrf v1.7.x compares the request's Origin header
-	// against a request URL whose scheme it defaults to https. Over plaintext
-	// HTTP the browser sends `Origin: http://...`, so the scheme mismatches
-	// and the middleware rejects with "origin invalid". PlaintextHTTPRequest
-	// flags the request so the check uses http. csrf.Secure(false) only
-	// controls the cookie flag, not this check.
-	// https://github.com/gorilla/csrf/issues/190
-	csrfMiddleware := func(h http.Handler) http.Handler {
-		if config.IsProd {
-			return csrfProtect(h)
-		}
-		protected := csrfProtect(h)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			protected.ServeHTTP(w, csrf.PlaintextHTTPRequest(r))
-		})
-	}
+	// CSRF protection for state-changing requests (POST, PUT, PATCH, DELETE),
+	// based on the browser's Sec-Fetch-Site and Origin headers. Safe methods
+	// (GET, HEAD, OPTIONS) always pass. No token or cookie is involved.
+	crossOriginProtection := http.NewCrossOriginProtection()
+	crossOriginProtection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.Printf("csrfMiddleware: cross-origin request rejected for %s %s (Origin: %q, Sec-Fetch-Site: %q)",
+			r.Method, r.URL.Path, r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site"))
+		http.Error(w, http.StatusText(http.StatusForbidden)+" - CSRF: cross-origin request rejected", http.StatusForbidden)
+	}))
+	csrfMiddleware := crossOriginProtection.Handler
 
 	router := mux.NewRouter()
 
@@ -811,9 +795,8 @@ type UserChapter struct {
 }
 
 type PageData struct {
-	PageName  string
-	Data      interface{}
-	CsrfField string
+	PageName string
+	Data     interface{}
 
 	UserRolesJSON template.JS
 	UserName      string
@@ -835,7 +818,6 @@ func renderPage(w io.Writer, r *http.Request, name string, pageData PageData) {
 		panic(err)
 	}
 
-	pageData.CsrfField = csrf.Token(r)
 	pageData.StaticResourcesHash = config.StaticResourcesHash()
 	pageData.UserRolesJSON = template.JS(string(userRolesJSON))
 	pageData.UserName = user.Name
@@ -1594,10 +1576,14 @@ func (c MainController) StaticResourcesHashHandler(w http.ResponseWriter, r *htt
 	})
 }
 
+// CSRFTokenHandler is kept so already-loaded frontends that fetch a token
+// keep working. CSRF protection no longer uses tokens (see csrfMiddleware),
+// so the token is empty and the X-CSRF-Token header the frontend sends is
+// ignored.
 func (c MainController) CSRFTokenHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{
 		"status":    "success",
-		"csrfToken": csrf.Token(r),
+		"csrfToken": "",
 	})
 }
 

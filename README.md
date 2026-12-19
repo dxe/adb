@@ -130,7 +130,6 @@ These variables are always required in prod:
 - PROD: [true or false]
 - RUN_BACKGROUND_JOBS: [true or false] should only be true on at most one instance if load balancing
 - COOKIE_SECRET: [a random string]
-- CSRF_AUTH_KEY: [a random string]
 
 ### For signing people up to DxE's main mailing list & chapter-specific mailing lists
 
