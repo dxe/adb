@@ -18,7 +18,6 @@ require github.com/dxe/adb/pkg v0.0.0-20260225225627-b212e5a48a8e
 require (
 	github.com/coreos/go-oidc v2.5.0+incompatible
 	github.com/go-sql-driver/mysql v1.11.0
-	github.com/gorilla/csrf v1.7.3
 	github.com/gorilla/mux v1.8.1
 	github.com/gorilla/securecookie v1.1.2
 	github.com/gorilla/sessions v1.4.0
