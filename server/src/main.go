@@ -270,7 +270,7 @@ func router() (*mux.Router, *sqlx.DB) {
 	router.HandleFunc("/logout", main.LogoutHandler)
 	router.HandleFunc("/apply", main.ApplicationFormHandler)
 	router.HandleFunc("/interest", main.InterestFormHandler)
-	router.HandleFunc("/international", main.InternationalFormHandler)
+	router.Handle("/international", alice.New(transport.AllowWebsitePost).ThenFunc(main.InternationalFormHandler))
 	router.HandleFunc("/places_api_key", main.PlacesAPIKeyHandler).Methods(http.MethodGet)
 
 	// Error pages
