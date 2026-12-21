@@ -12,23 +12,46 @@ func TestAllowWebsitePost(t *testing.T) {
 	h := AllowWebsitePost(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 	}))
-
-	t.Run("answers the preflight for a JSON POST", func(t *testing.T) {
+	serve := func(method, origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/international", nil)
+		req.Header.Set("Origin", origin)
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodOptions, "/international", nil))
+		h.ServeHTTP(rec, req)
+		return rec
+	}
 
-		require.Equal(t, http.StatusNoContent, rec.Code)
-		require.Equal(t, websiteOrigin, rec.Header().Get("Access-Control-Allow-Origin"))
-		require.Equal(t, "POST", rec.Header().Get("Access-Control-Allow-Methods"))
-		require.Equal(t, "Content-Type", rec.Header().Get("Access-Control-Allow-Headers"))
-		require.Empty(t, rec.Header().Get("Access-Control-Allow-Credentials"))
-	})
+	for _, origin := range []string{
+		"https://www.directactioneverywhere.com",
+		"https://pr-284.preview.directactioneverywhere.com",
+	} {
+		t.Run("allows "+origin, func(t *testing.T) {
+			rec := serve(http.MethodOptions, origin)
+			require.Equal(t, http.StatusNoContent, rec.Code)
+			require.Equal(t, origin, rec.Header().Get("Access-Control-Allow-Origin"))
+			require.Equal(t, "POST", rec.Header().Get("Access-Control-Allow-Methods"))
+			require.Equal(t, "Content-Type", rec.Header().Get("Access-Control-Allow-Headers"))
+			require.Equal(t, "Origin", rec.Header().Get("Vary"))
+			require.Empty(t, rec.Header().Get("Access-Control-Allow-Credentials"))
 
-	t.Run("lets the website read error responses", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/international", nil))
+			// Error responses must be readable too.
+			rec = serve(http.MethodPost, origin)
+			require.Equal(t, http.StatusBadRequest, rec.Code)
+			require.Equal(t, origin, rec.Header().Get("Access-Control-Allow-Origin"))
+		})
+	}
 
-		require.Equal(t, http.StatusBadRequest, rec.Code)
-		require.Equal(t, websiteOrigin, rec.Header().Get("Access-Control-Allow-Origin"))
-	})
+	for _, origin := range []string{
+		"",
+		"https://example.com",
+		"http://www.directactioneverywhere.com",
+		"https://www.directactioneverywhere.com.example.com",
+		"https://pr-1.preview.directactioneverywhere.com.example.com",
+		"https://evilpreview.directactioneverywhere.com",
+		"https://wwwxdirectactioneverywhere.com",
+	} {
+		t.Run("does not allow "+origin, func(t *testing.T) {
+			require.Empty(t, serve(http.MethodOptions, origin).Header().Get("Access-Control-Allow-Origin"))
+			require.Empty(t, serve(http.MethodPost, origin).Header().Get("Access-Control-Allow-Origin"))
+		})
+	}
 }
