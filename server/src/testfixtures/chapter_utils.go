@@ -9,7 +9,7 @@ type ChapterBuilder struct {
 func NewChapterBuilder() *ChapterBuilder {
 	return &ChapterBuilder{
 		chapter: model.ChapterWithToken{
-			ID:                98240,
+			FacebookPageID:    98240,
 			ChapterID:         28992,
 			Name:              "Esperantoland",
 			Flag:              "🟩",
@@ -40,9 +40,8 @@ func NewChapterBuilder() *ChapterBuilder {
 	}
 }
 
-func (b *ChapterBuilder) WithFbPagesTableID(id int) *ChapterBuilder {
-	// Not to be confused with ChapterID.
-	b.chapter.ID = id
+func (b *ChapterBuilder) WithFacebookPageID(pageID int) *ChapterBuilder {
+	b.chapter.FacebookPageID = pageID
 	return b
 }
 

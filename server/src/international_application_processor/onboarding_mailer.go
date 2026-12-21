@@ -40,13 +40,13 @@ func getNextEventOrNil(db *sqlx.DB, chapter *model.ChapterWithToken) (*model.Ext
 		return nil, nil
 	}
 
-	if chapter.ID == 0 {
+	if chapter.FacebookPageID == 0 {
 		return nil, errors.New("chapter ID cannot be 0")
 	}
 
 	startTime := time.Now()
 	endTime := time.Now().Add(60 * 24 * time.Hour)
-	events, err := model.GetExternalEvents(db, chapter.ID, startTime, endTime)
+	events, err := model.GetExternalEvents(db, chapter.FacebookPageID, startTime, endTime)
 	if err != nil {
 		return nil, err
 	}

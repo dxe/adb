@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -50,7 +51,7 @@ func TestGetChapterByID(t *testing.T) {
 	// InsertChapter does not set Facebook page ID and mailing list fields as it
 	// is designed for the UI.
 	_, err := db.Exec(
-		`UPDATE fb_pages SET id = 999, ml_type = 'mailfoo', ml_radius = 10, ml_id = '12348' WHERE chapter_id = ?`,
+		`UPDATE chapters SET facebook_page_id = 999, ml_type = 'mailfoo', ml_radius = 10, ml_id = '12348' WHERE chapter_id = ?`,
 		id,
 	)
 	if err != nil {
@@ -62,7 +63,7 @@ func TestGetChapterByID(t *testing.T) {
 		t.Fatalf("error getting chapter: %v", getErr)
 	}
 
-	require.Equal(t, 999, chapter.FacebookID)
+	require.Equal(t, 999, chapter.FacebookPageID)
 	require.Equal(t, "FooChapter", chapter.Name)
 	require.Equal(t, "x", chapter.Flag)
 	require.Equal(t, "fb-foo", chapter.FbURL)
@@ -75,6 +76,17 @@ func TestGetChapterByID(t *testing.T) {
 	require.Equal(t, "mailfoo", chapter.MailingListType)
 	require.Equal(t, 10, chapter.MailingListRadius)
 	require.Equal(t, "12348", chapter.MailingListID)
+}
+
+// API clients depend on these JSON keys, which differ from the Go field names.
+func TestChapterFacebookPageIDJSONKeys(t *testing.T) {
+	publicJSON, err := json.Marshal(Chapter{ID: 1, FacebookPageID: 999})
+	require.NoError(t, err)
+	require.Contains(t, string(publicJSON), `"ID":1,"FacebookID":999,`)
+
+	deprecatedJSON, err := json.Marshal(ChapterWithToken{ChapterID: 1, FacebookPageID: 999})
+	require.NoError(t, err)
+	require.Contains(t, string(deprecatedJSON), `"ID":999,"ChapterID":1,`)
 }
 
 func insertChapters(db *sqlx.DB, chapters []ChapterWithToken) []int {

@@ -14,10 +14,10 @@ import (
 // one upcoming event on that page. It returns the chapter ID.
 func seedChapterWithEvent(t *testing.T, db *sqlx.DB, pageID int, name, eventID string) int {
 	t.Helper()
-	_, err := db.Exec(`INSERT INTO fb_pages (id, name, fb_url) VALUES (?, ?, '')`, pageID, name)
+	_, err := db.Exec(`INSERT INTO chapters (facebook_page_id, name, fb_url) VALUES (?, ?, '')`, pageID, name)
 	require.NoError(t, err)
 	var chapterID int
-	require.NoError(t, db.Get(&chapterID, `SELECT chapter_id FROM fb_pages WHERE id = ?`, pageID))
+	require.NoError(t, db.Get(&chapterID, `SELECT chapter_id FROM chapters WHERE facebook_page_id = ?`, pageID))
 
 	start := time.Now().UTC().Add(48 * time.Hour)
 	require.NoError(t, model.UpsertExternalEvent(db, model.ExternalEvent{
@@ -52,10 +52,10 @@ func TestExternalEvents_ListForChapterWithoutPageIsEmpty(t *testing.T) {
 
 	seedChapterWithEvent(t, db, 9001, "Chapter A", "1001")
 	// Chapter with no Facebook page (id 0).
-	_, err := db.Exec(`INSERT INTO fb_pages (id, name, fb_url) VALUES (0, 'No Page', '')`)
+	_, err := db.Exec(`INSERT INTO chapters (facebook_page_id, name, fb_url) VALUES (0, 'No Page', '')`)
 	require.NoError(t, err)
 	var chapterID int
-	require.NoError(t, db.Get(&chapterID, `SELECT chapter_id FROM fb_pages WHERE name = 'No Page'`))
+	require.NoError(t, db.Get(&chapterID, `SELECT chapter_id FROM chapters WHERE name = 'No Page'`))
 
 	events, err := repo.ListUpcomingForChapter(chapterID, time.Now().UTC())
 	require.NoError(t, err)

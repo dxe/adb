@@ -30,8 +30,8 @@ SELECT
   chapter_id,
   @chapter_name := IFNULL((
     SELECT name
-    FROM fb_pages
-    WHERE fb_pages.chapter_id = adb_users.chapter_id
+    FROM chapters
+    WHERE chapters.chapter_id = adb_users.chapter_id
   ),"") AS chapter_name
 FROM adb_users
 `

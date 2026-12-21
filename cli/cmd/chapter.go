@@ -40,7 +40,7 @@ func promptField(prompt string) (string, error) {
 
 func chapterName(conn *sqlx.DB, chapterID int) (string, error) {
 	var name string
-	if err := conn.Get(&name, `SELECT name FROM fb_pages WHERE chapter_id = ?`, chapterID); err != nil {
+	if err := conn.Get(&name, `SELECT name FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", fmt.Errorf("chapter %d not found", chapterID)
 		}
@@ -92,7 +92,7 @@ var chapterListCmd = &cobra.Command{
 			ChapterID int    `db:"chapter_id"`
 			Name      string `db:"name"`
 		}
-		if err := conn.Select(&chapters, `SELECT chapter_id, name FROM fb_pages ORDER BY name`); err != nil {
+		if err := conn.Select(&chapters, `SELECT chapter_id, name FROM chapters ORDER BY name`); err != nil {
 			return fmt.Errorf("failed to query chapters: %w", err)
 		}
 		for _, c := range chapters {
@@ -118,13 +118,13 @@ var chapterGetFacebookCmd = &cobra.Command{
 		defer func() { _ = conn.Close() }()
 
 		var result struct {
-			ID    int64  `db:"id"`
-			Token string `db:"token"`
+			FacebookPageID int64  `db:"facebook_page_id"`
+			Token          string `db:"token"`
 		}
-		if err := conn.Get(&result, `SELECT id, token FROM fb_pages WHERE chapter_id = ?`, chapterID); err != nil {
+		if err := conn.Get(&result, `SELECT facebook_page_id, token FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 			return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
 		}
-		fmt.Printf("facebook_id=%d\ntoken=%s\n", result.ID, result.Token)
+		fmt.Printf("facebook_id=%d\ntoken=%s\n", result.FacebookPageID, result.Token)
 		return nil
 	},
 }
@@ -175,7 +175,7 @@ var chapterSetFacebookCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE fb_pages SET id = ?, token = ? WHERE chapter_id = ?`,
+			`UPDATE chapters SET facebook_page_id = ?, token = ? WHERE chapter_id = ?`,
 			fbID, token, chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
@@ -204,7 +204,7 @@ var chapterGetEventbriteCmd = &cobra.Command{
 			EventbriteID    string `db:"eventbrite_id"`
 			EventbriteToken string `db:"eventbrite_token"`
 		}
-		if err := conn.Get(&result, `SELECT eventbrite_id, eventbrite_token FROM fb_pages WHERE chapter_id = ?`, chapterID); err != nil {
+		if err := conn.Get(&result, `SELECT eventbrite_id, eventbrite_token FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 			return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
 		}
 		fmt.Printf("eventbrite_id=%s\neventbrite_token=%s\n", result.EventbriteID, result.EventbriteToken)
@@ -254,7 +254,7 @@ var chapterSetEventbriteCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE fb_pages SET eventbrite_id = ?, eventbrite_token = ? WHERE chapter_id = ?`,
+			`UPDATE chapters SET eventbrite_id = ?, eventbrite_token = ? WHERE chapter_id = ?`,
 			eventbriteID, token, chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
@@ -283,7 +283,7 @@ var chapterGetMailingListCmd = &cobra.Command{
 			MLType string `db:"ml_type"`
 			MLID   string `db:"ml_id"`
 		}
-		if err := conn.Get(&result, `SELECT ml_type, ml_id FROM fb_pages WHERE chapter_id = ?`, chapterID); err != nil {
+		if err := conn.Get(&result, `SELECT ml_type, ml_id FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 			return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
 		}
 		fmt.Printf("ml_type=%s\nml_id=%s\n", result.MLType, result.MLID)
@@ -336,7 +336,7 @@ var chapterSetMailingListCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE fb_pages SET ml_type = ?, ml_id = ? WHERE chapter_id = ?`,
+			`UPDATE chapters SET ml_type = ?, ml_id = ? WHERE chapter_id = ?`,
 			mlType, mlID, chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
@@ -362,7 +362,7 @@ var chapterGetMailingListRadiusCmd = &cobra.Command{
 		defer func() { _ = conn.Close() }()
 
 		var radius int
-		if err := conn.Get(&radius, `SELECT ml_radius FROM fb_pages WHERE chapter_id = ?`, chapterID); err != nil {
+		if err := conn.Get(&radius, `SELECT ml_radius FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 			return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
 		}
 		fmt.Printf("ml_radius=%d\n", radius)
@@ -411,7 +411,7 @@ var chapterSetMailingListRadiusCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE fb_pages SET ml_radius = ? WHERE chapter_id = ?`,
+			`UPDATE chapters SET ml_radius = ? WHERE chapter_id = ?`,
 			radius, chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
