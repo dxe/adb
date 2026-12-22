@@ -39,7 +39,30 @@ type ChapterWithMailingList struct {
 	MailingListType   string  `db:"ml_type"`
 	MailingListRadius int     `db:"ml_radius"`
 	MailingListID     string  `db:"ml_id"`
+	// Nil unless this chapter is a branch. The signup service depends on this.
+	ParentChapter *ParentChapter `db:"parent_chapter"`
 }
+
+// ParentChapter identifies the main chapter of a branch in public API responses.
+type ParentChapter struct {
+	ID   int
+	Name string
+}
+
+func (p *ParentChapter) Scan(value interface{}) error {
+	b, ok := value.([]byte)
+	if !ok {
+		return fmt.Errorf("cannot scan %T into ParentChapter", value)
+	}
+	return json.Unmarshal(b, p)
+}
+
+// parentChapterColumn selects a ParentChapter, or NULL if the chapter isn't a branch.
+const parentChapterColumn = `(
+		SELECT JSON_OBJECT('ID', parent.chapter_id, 'Name', parent.name)
+		FROM chapters parent
+		WHERE parent.chapter_id = chapters.parent_chapter_id
+	) AS parent_chapter`
 
 // used for internal Chapters page on ADB, syncing with FB and Eventbrite, and for displaying events on the website
 //
@@ -73,6 +96,8 @@ type ChapterWithToken struct {
 	Organizers           Organizers   `db:"organizers"`
 	LastCheckinEmailSent sql.NullTime `db:"last_checkin_email_sent"`
 	EmailToken           string       `db:"email_token"`
+	// ID of this branch's main chapter, or nil if this isn't a branch. Only selected for the admin page.
+	ParentChapterID *int `db:"parent_chapter_id" json:",omitempty"`
 }
 
 type Organizer struct {
@@ -150,7 +175,7 @@ func GetAllChapters(db *sqlx.DB) ([]ChapterWithToken, error) {
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
-		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token
+		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id
 
 		FROM chapters
 		ORDER BY name`
@@ -181,7 +206,7 @@ func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
-		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token
+		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id
 
 		FROM chapters
 		WHERE chapter_id = ?`
@@ -199,8 +224,54 @@ func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
 	return chapters[0], nil
 }
 
+// validateParentChapter checks that the chapter's parent, if any, exists and that there would be no branches of branches.
+func validateParentChapter(db *sqlx.DB, chapter ChapterWithToken) error {
+	if chapter.ParentChapterID == nil {
+		return nil
+	}
+	parentID := *chapter.ParentChapterID
+
+	if parentID == chapter.ChapterID {
+		return fmt.Errorf("a chapter cannot be its own parent")
+	}
+
+	var parentIsBranch bool
+	err := db.Get(&parentIsBranch, `SELECT parent_chapter_id IS NOT NULL FROM chapters WHERE chapter_id = ?`, parentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("parent chapter %d does not exist", parentID)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to get parent chapter %d: %w", parentID, err)
+	}
+	if parentIsBranch {
+		return fmt.Errorf("the parent chapter cannot be a branch of another chapter")
+	}
+
+	hasBranches, err := chapterHasBranches(db, chapter.ChapterID)
+	if err != nil {
+		return err
+	}
+	if hasBranches {
+		return fmt.Errorf("a chapter that has branches cannot have a parent chapter")
+	}
+	return nil
+}
+
+func chapterHasBranches(db *sqlx.DB, chapterID int) (bool, error) {
+	var hasBranches bool
+	err := db.Get(&hasBranches, `SELECT EXISTS (SELECT 1 FROM chapters WHERE parent_chapter_id = ?)`, chapterID)
+	if err != nil {
+		return false, fmt.Errorf("failed to check for branches of chapter %d: %w", chapterID, err)
+	}
+	return hasBranches, nil
+}
+
 // for the chapter management admin page on the ADB itself
 func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
+	if err := validateParentChapter(db, chapter); err != nil {
+		return 0, err
+	}
+
 	_, err := db.NamedExec(`UPDATE chapters
 		SET name = :name,
 		flag = :flag,
@@ -218,7 +289,8 @@ func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 		last_action = :last_action,
 		organizers = :organizers,
 		email_token = :email_token,
-		last_checkin_email_sent = :last_checkin_email_sent
+		last_checkin_email_sent = :last_checkin_email_sent,
+		parent_chapter_id = :parent_chapter_id
 		WHERE chapter_id = :chapter_id`, chapter)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed to update chapter %d", chapter.ChapterID)
@@ -240,6 +312,14 @@ func DeleteChapter(db *sqlx.DB, chapter int) error {
 		return errors.New("cannot delete chapter because users are associated with it")
 	}
 
+	hasBranches, err := chapterHasBranches(db, chapter)
+	if err != nil {
+		return err
+	}
+	if hasBranches {
+		return fmt.Errorf("cannot delete chapter because it has branches")
+	}
+
 	_, err = db.Exec(`DELETE FROM chapters
 		WHERE chapter_id = ?`, chapter)
 	if err != nil {
@@ -251,8 +331,12 @@ func DeleteChapter(db *sqlx.DB, chapter int) error {
 
 // for the chapter management admin page on the ADB itself
 func InsertChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
-	res, err := db.NamedExec(`INSERT INTO chapters ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token )
-		VALUES ( :name, :flag, :fb_url, :insta_url, :twitter_url, :email, :region, :lat, :lng, :mentor, :country, :notes, :last_contact, :last_action, :organizers, :email_token )`, chapter)
+	if err := validateParentChapter(db, chapter); err != nil {
+		return 0, err
+	}
+
+	res, err := db.NamedExec(`INSERT INTO chapters ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token, parent_chapter_id )
+		VALUES ( :name, :flag, :fb_url, :insta_url, :twitter_url, :email, :region, :lat, :lng, :mentor, :country, :notes, :last_contact, :last_action, :organizers, :email_token, :parent_chapter_id )`, chapter)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed to insert chapter %q", chapter.Name)
 	}
@@ -292,10 +376,10 @@ func CleanChapterData(db *sqlx.DB, body io.Reader) (ChapterWithToken, error) {
 	return chapter, nil
 }
 
-func getFindNearestChaptersQuery(lat float64, lng float64) string {
+func getFindNearestChaptersQuery(lat float64, lng float64, extraColumns string) string {
 	return `SELECT facebook_page_id, chapter_id, name, email, flag, fb_url, insta_url, twitter_url, region, country, ml_type, ml_radius, ml_id, (3959*acos(cos(radians(` + fmt.Sprintf("%f", lat) + `))*cos(radians(lat))*
 		cos(radians(lng)-radians(` + fmt.Sprintf("%f", lng) + `))+sin(radians(` + fmt.Sprintf("%f", lat) + `))* 
-		sin(radians(lat)))) AS distance
+		sin(radians(lat)))) AS distance` + extraColumns + `
 		FROM chapters
 		WHERE region <> 'Online'
 		ORDER BY distance
@@ -305,7 +389,7 @@ func getFindNearestChaptersQuery(lat float64, lng float64) string {
 // Deprecated. Use FindNearestChaptersSortedByDistance instead.
 func FindNearestChaptersSortedByDistanceDeprecated(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithToken, error) {
 	var chapters []ChapterWithToken // tokens aren't selected
-	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng))
+	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng, ""))
 	if err != nil {
 		// error
 		return nil, errors.Wrap(err, "failed to select chapters")
@@ -315,7 +399,7 @@ func FindNearestChaptersSortedByDistanceDeprecated(db *sqlx.DB, lat float64, lng
 
 func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithMailingList, error) {
 	var chapters []ChapterWithMailingList
-	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng))
+	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng, ", "+parentChapterColumn))
 	if err != nil {
 		// error
 		return nil, errors.Wrap(err, "failed to select chapters")
@@ -343,7 +427,7 @@ func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]ChapterWithToken, error) 
 }
 
 func GetChapterById(db *sqlx.DB, id int) (ChapterWithMailingList, error) {
-	query := `SELECT chapter_id, facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng, ml_type, ml_radius, ml_id
+	query := `SELECT chapter_id, facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng, ml_type, ml_radius, ml_id, ` + parentChapterColumn + `
 		FROM chapters
 		WHERE chapter_id = ?
 		ORDER BY name`

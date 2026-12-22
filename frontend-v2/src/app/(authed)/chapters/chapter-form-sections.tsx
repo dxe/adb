@@ -1,5 +1,6 @@
 'use client'
 
+import { useQuery } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { DatePicker } from '@/components/ui/date-picker'
+import { apiClient, CHAPTER_ADMIN_QUERY_KEY } from '@/lib/api'
 import { COUNTRIES } from './countries'
 import { REGIONS } from './chapter-utils'
 import type { ChapterFormApi } from './useChapterForm'
@@ -35,12 +37,61 @@ const FieldError = ({ message }: { message: string | undefined }) => {
   return <p className="text-sm text-destructive">{message}</p>
 }
 
-export const BasicInfoSection = ({
+// Radix Select doesn't allow an empty string as an item value.
+const NO_PARENT = 'none'
+
+const ParentChapterField = ({
   form,
-  isEditing,
+  chapterId,
 }: {
   form: ChapterFormApi
-  isEditing: boolean
+  chapterId: number | undefined
+}) => {
+  const { data: chapters = [] } = useQuery({
+    queryKey: CHAPTER_ADMIN_QUERY_KEY,
+    queryFn: ({ signal }) => apiClient.getChapterAdminList(signal),
+  })
+  return (
+    <form.Field name="parentChapterId">
+      {(field) => (
+        <div className="space-y-1">
+          <Label htmlFor="chapter-parent">Parent chapter</Label>
+          <Select
+            value={field.state.value?.toString() ?? NO_PARENT}
+            onValueChange={(value) =>
+              field.handleChange(value === NO_PARENT ? null : Number(value))
+            }
+          >
+            <SelectTrigger id="chapter-parent">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_PARENT}>None</SelectItem>
+              {chapters
+                .filter((c) => c.ChapterID !== chapterId)
+                .map((c) => (
+                  <SelectItem key={c.ChapterID} value={c.ChapterID.toString()}>
+                    {c.Name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            Set this if the chapter is a branch. Its signups are added to the
+            parent chapter in the ADB.
+          </p>
+        </div>
+      )}
+    </form.Field>
+  )
+}
+
+export const BasicInfoSection = ({
+  form,
+  chapterId,
+}: {
+  form: ChapterFormApi
+  chapterId: number | undefined
 }) => (
   <Section title="Basic Info">
     <div className="grid gap-4 md:grid-cols-2">
@@ -53,10 +104,10 @@ export const BasicInfoSection = ({
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
               onBlur={field.handleBlur}
-              disabled={isEditing}
+              disabled={chapterId != null}
               maxLength={100}
             />
-            {isEditing && (
+            {chapterId != null && (
               <p className="text-xs text-muted-foreground">
                 Chapter name can&apos;t be changed after creation.
               </p>
@@ -80,6 +131,8 @@ export const BasicInfoSection = ({
           </div>
         )}
       </form.Field>
+
+      <ParentChapterField form={form} chapterId={chapterId} />
 
       <form.Field name="notes">
         {(field) => (

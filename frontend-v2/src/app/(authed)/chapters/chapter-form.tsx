@@ -67,7 +67,7 @@ function ChapterFormInner({
           </Button>
         </div>
 
-        <BasicInfoSection form={form} isEditing={isEditing} />
+        <BasicInfoSection form={form} chapterId={chapterId} />
         <LocationSection form={form} />
         <SocialLinksSection form={form} />
         <DatesSection form={form} />

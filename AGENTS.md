@@ -35,6 +35,10 @@ Background context on how the stack fits together.
 
 - The Go server reverse-proxies `/v2/*` to the Next.js app in `./frontend-v2` (see `proxyHandler` in `server/src/main.go`). The Go API lives at the same origin, without the `/v2` prefix.
 
+### chapters
+
+- A **branch** is a chapter with a parent chapter (`parent_chapter_id`), its **main chapter**. A branch can't have branches of its own.
+
 ## frontend
 
 Rules regarding the Next.js app in ./frontend-v2
