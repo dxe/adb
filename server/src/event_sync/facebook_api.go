@@ -58,7 +58,7 @@ type Image struct {
 }
 
 func getFacebookEvents(page model.ChapterWithToken) ([]FacebookEvent, error) {
-	p := facebookAPIBaseURL + "/" + strconv.Itoa(page.ID) + "/events?include_canceled=1&fields=name,start_time,end_time,cover,attending_count,description,place,interested_count,is_canceled,event_times,is_online&limit=50&access_token=" + page.Token
+	p := facebookAPIBaseURL + "/" + strconv.Itoa(page.FacebookPageID) + "/events?include_canceled=1&fields=name,start_time,end_time,cover,attending_count,description,place,interested_count,is_canceled,event_times,is_online&limit=50&access_token=" + page.Token
 
 	var events FacebookEvents
 	err := getAPI(p, &events)

@@ -37,7 +37,7 @@ func SyncFacebookEvents(db *sqlx.DB) {
 }
 
 func syncFacebookEventsForPage(db *sqlx.DB, page model.ChapterWithToken) error {
-	log.Debug().Msgf("Getting FB events from %v (%v)", page.Name, page.ID)
+	log.Debug().Msgf("Getting FB events from %v (%v)", page.Name, page.FacebookPageID)
 	events, err := getFacebookEvents(page) // gets events from FB API
 	if err != nil {
 		return fmt.Errorf("failed to fetch events: %v", err)
@@ -108,7 +108,7 @@ func parseFacebookEvent(fbEvent FacebookEvent, page model.ChapterWithToken) (mod
 	}
 	parsedEvent := model.ExternalEvent{
 		ID:              strconv.FormatInt(eventId, 10),
-		PageID:          page.ID,
+		PageID:          page.FacebookPageID,
 		Name:            fbEvent.Name,
 		Description:     fbEvent.Description,
 		StartTime:       startTime,
@@ -161,7 +161,7 @@ func syncEventbriteEvents(db *sqlx.DB) {
 			log.Warn().Msgf("Error getting upcoming events from Eventbrite: %v", err)
 		}
 
-		dbEvents, err := model.GetExternalEvents(db, page.ID, now, time.Time{})
+		dbEvents, err := model.GetExternalEvents(db, page.FacebookPageID, now, time.Time{})
 		if err != nil {
 			log.Error().Msgf("Error getting external events: %v", err)
 		}
@@ -172,7 +172,7 @@ func syncEventbriteEvents(db *sqlx.DB) {
 		}
 
 		// read events from db again since we may have just added the EB information to them
-		dbEvents, err = model.GetExternalEvents(db, page.ID, now, time.Time{})
+		dbEvents, err = model.GetExternalEvents(db, page.FacebookPageID, now, time.Time{})
 		if err != nil {
 			log.Error().Msgf("Error getting external events: %v", err)
 		}

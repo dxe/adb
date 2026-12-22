@@ -19,18 +19,18 @@ import (
 
 // used by public API, which is polled by https://animalrightsmap.org
 type Chapter struct {
-	ID         int     `db:"chapter_id"`
-	FacebookID int     `db:"id"`
-	Name       string  `db:"name"`
-	Flag       string  `db:"flag"`
-	FbURL      string  `db:"fb_url"`
-	TwitterURL string  `db:"twitter_url"`
-	InstaURL   string  `db:"insta_url"`
-	Email      string  `db:"email"`
-	Region     string  `db:"region"`
-	Country    string  `db:"country"`
-	Lat        float64 `db:"lat"`
-	Lng        float64 `db:"lng"`
+	ID             int     `db:"chapter_id"`
+	FacebookPageID int     `db:"facebook_page_id" json:"FacebookID"`
+	Name           string  `db:"name"`
+	Flag           string  `db:"flag"`
+	FbURL          string  `db:"fb_url"`
+	TwitterURL     string  `db:"twitter_url"`
+	InstaURL       string  `db:"insta_url"`
+	Email          string  `db:"email"`
+	Region         string  `db:"region"`
+	Country        string  `db:"country"`
+	Lat            float64 `db:"lat"`
+	Lng            float64 `db:"lng"`
 }
 
 type ChapterWithMailingList struct {
@@ -45,8 +45,8 @@ type ChapterWithMailingList struct {
 //
 // Deprecated in public API; use `Chapter` instead, which uses the real chapter ID in the `ID` field.
 type ChapterWithToken struct {
-	ID                   int          `db:"id"`         // Facebook page ID; `id` column on `fb_pages` table
-	ChapterID            int          `db:"chapter_id"` // canonical ID of chapter recognized by ADB
+	FacebookPageID       int          `db:"facebook_page_id" json:"ID"` // API clients expect the Facebook page ID in `ID`
+	ChapterID            int          `db:"chapter_id"`
 	Name                 string       `db:"name"`
 	Flag                 string       `db:"flag"`
 	FbURL                string       `db:"fb_url"`
@@ -107,7 +107,7 @@ func (o *Organizers) Scan(value interface{}) error {
 
 // used for making api calls to facebook, not for responding to our api requests
 func GetChaptersWithFacebookTokens(db *sqlx.DB) ([]ChapterWithToken, error) {
-	query := `SELECT id, name, lat, lng, token FROM fb_pages WHERE token <> '' and id <> 0`
+	query := `SELECT facebook_page_id, name, lat, lng, token FROM chapters WHERE token <> '' and facebook_page_id <> 0`
 
 	var pages []ChapterWithToken
 	err := db.Select(&pages, query)
@@ -120,7 +120,7 @@ func GetChaptersWithFacebookTokens(db *sqlx.DB) ([]ChapterWithToken, error) {
 }
 
 func GetChaptersWithEventbriteTokens(db *sqlx.DB) ([]ChapterWithToken, error) {
-	query := `SELECT id, name, eventbrite_id, eventbrite_token FROM fb_pages
+	query := `SELECT facebook_page_id, name, eventbrite_id, eventbrite_token FROM chapters
 		WHERE eventbrite_token <> '' and eventbrite_id <> ''`
 
 	var pages []ChapterWithToken
@@ -135,24 +135,24 @@ func GetChaptersWithEventbriteTokens(db *sqlx.DB) ([]ChapterWithToken, error) {
 
 // for the chapter management admin page on the ADB itself – NOTE THAT THIS RETURNS TOKENS, SO IT SHOULD NOT BE MADE PUBLIC
 func GetAllChapters(db *sqlx.DB) ([]ChapterWithToken, error) {
-	query := `SELECT chapter_id, fb_pages.name, flag, fb_url, twitter_url, insta_url, email, region, fb_pages.lat, fb_pages.lng,
+	query := `SELECT chapter_id, chapters.name, flag, fb_url, twitter_url, insta_url, email, region, chapters.lat, chapters.lng,
 
 		@last_update := IFNULL((
 		  SELECT MAX(last_update) AS last_update
 		  FROM fb_events
-		  WHERE fb_pages.id = fb_events.page_id
+		  WHERE chapters.facebook_page_id = fb_events.page_id
 		), "") AS last_update,
 
 		@last_fb_event := IFNULL((
 		  SELECT DATE(MAX(fb_events.start_time)) AS start_time
 		  FROM fb_events
-		  WHERE fb_pages.id = fb_events.page_id
+		  WHERE chapters.facebook_page_id = fb_events.page_id
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
 		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token
 
-		FROM fb_pages
+		FROM chapters
 		ORDER BY name`
 	var pages []ChapterWithToken
 	err := db.Select(&pages, query)
@@ -166,24 +166,24 @@ func GetAllChapters(db *sqlx.DB) ([]ChapterWithToken, error) {
 
 // for the chapter management admin page on the ADB itself
 func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
-	query := `SELECT chapter_id, fb_pages.name, flag, fb_url, twitter_url, insta_url, email, region, fb_pages.lat, fb_pages.lng,
+	query := `SELECT chapter_id, chapters.name, flag, fb_url, twitter_url, insta_url, email, region, chapters.lat, chapters.lng,
 
 		@last_update := IFNULL((
 		  SELECT MAX(last_update) AS last_update
 		  FROM fb_events
-		  WHERE fb_pages.id = fb_events.page_id
+		  WHERE chapters.facebook_page_id = fb_events.page_id
 		), "") AS last_update,
 
 		@last_fb_event := IFNULL((
 		  SELECT DATE(MAX(fb_events.start_time)) AS start_time
 		  FROM fb_events
-		  WHERE fb_pages.id = fb_events.page_id
+		  WHERE chapters.facebook_page_id = fb_events.page_id
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
 		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token
 
-		FROM fb_pages
+		FROM chapters
 		WHERE chapter_id = ?`
 	var pages []ChapterWithToken
 	err := db.Select(&pages, query, id)
@@ -201,7 +201,7 @@ func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
 
 // for the chapter management admin page on the ADB itself
 func UpdateChapter(db *sqlx.DB, page ChapterWithToken) (int, error) {
-	_, err := db.NamedExec(`UPDATE fb_pages
+	_, err := db.NamedExec(`UPDATE chapters
 		SET name = :name,
 		flag = :flag,
 		fb_url = :fb_url,
@@ -221,7 +221,7 @@ func UpdateChapter(db *sqlx.DB, page ChapterWithToken) (int, error) {
 		last_checkin_email_sent = :last_checkin_email_sent
 		WHERE chapter_id = :chapter_id`, page)
 	if err != nil {
-		return 0, errors.Wrapf(err, "failed to update chapter %d", page.ID)
+		return 0, errors.Wrapf(err, "failed to update chapter %d", page.ChapterID)
 	}
 	log.Printf("Updated chapter %d", page.ChapterID)
 	return page.ChapterID, nil
@@ -240,7 +240,7 @@ func DeleteChapter(db *sqlx.DB, chapter int) error {
 		return errors.New("cannot delete chapter because users are associated with it")
 	}
 
-	_, err = db.Exec(`DELETE FROM fb_pages
+	_, err = db.Exec(`DELETE FROM chapters
 		WHERE chapter_id = ?`, chapter)
 	if err != nil {
 		return errors.Wrapf(err, "failed to delete chapter %d", chapter)
@@ -251,10 +251,10 @@ func DeleteChapter(db *sqlx.DB, chapter int) error {
 
 // for the chapter management admin page on the ADB itself
 func InsertChapter(db *sqlx.DB, page ChapterWithToken) (int, error) {
-	res, err := db.NamedExec(`INSERT INTO fb_pages ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token )
+	res, err := db.NamedExec(`INSERT INTO chapters ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token )
 		VALUES ( :name, :flag, :fb_url, :insta_url, :twitter_url, :email, :region, :lat, :lng, :mentor, :country, :notes, :last_contact, :last_action, :organizers, :email_token )`, page)
 	if err != nil {
-		return 0, errors.Wrapf(err, "failed to insert chapter %d", page.ID)
+		return 0, errors.Wrapf(err, "failed to insert chapter %q", page.Name)
 	}
 	insertedID, err := res.LastInsertId()
 	if err != nil {
@@ -266,8 +266,8 @@ func InsertChapter(db *sqlx.DB, page ChapterWithToken) (int, error) {
 
 // returns all public chapter data for public API consumption
 func GetAllChapterInfo(db *sqlx.DB) ([]Chapter, error) {
-	query := `SELECT chapter_id, id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
-		FROM fb_pages
+	query := `SELECT chapter_id, facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
+		FROM chapters
 		ORDER BY name`
 	var chapters []Chapter
 	err := db.Select(&chapters, query)
@@ -293,10 +293,10 @@ func CleanChapterData(db *sqlx.DB, body io.Reader) (ChapterWithToken, error) {
 }
 
 func getFindNearestChaptersQuery(lat float64, lng float64) string {
-	return `SELECT id, chapter_id, name, email, flag, fb_url, insta_url, twitter_url, region, country, ml_type, ml_radius, ml_id, (3959*acos(cos(radians(` + fmt.Sprintf("%f", lat) + `))*cos(radians(lat))*
+	return `SELECT facebook_page_id, chapter_id, name, email, flag, fb_url, insta_url, twitter_url, region, country, ml_type, ml_radius, ml_id, (3959*acos(cos(radians(` + fmt.Sprintf("%f", lat) + `))*cos(radians(lat))*
 		cos(radians(lng)-radians(` + fmt.Sprintf("%f", lng) + `))+sin(radians(` + fmt.Sprintf("%f", lat) + `))* 
 		sin(radians(lat)))) AS distance
-		FROM fb_pages
+		FROM chapters
 		WHERE region <> 'Online'
 		ORDER BY distance
 		LIMIT 3`
@@ -304,7 +304,7 @@ func getFindNearestChaptersQuery(lat float64, lng float64) string {
 
 // Deprecated. Use FindNearestChaptersSortedByDistance instead.
 func FindNearestChaptersSortedByDistanceDeprecated(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithToken, error) {
-	var pages []ChapterWithToken // we aren't actually getting tokens, but the website expects the FB ID to be in the ID field
+	var pages []ChapterWithToken // tokens aren't selected
 	err := db.Select(&pages, getFindNearestChaptersQuery(lat, lng))
 	if err != nil {
 		// error
@@ -326,16 +326,16 @@ func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) 
 // returns pages grouped by region
 // TODO: update this function (and the website) to handle data in the normal Chapter struct instead of w/ Token
 func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]ChapterWithToken, error) {
-	query := `SELECT id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
-		FROM fb_pages
+	query := `SELECT facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
+		FROM chapters
 		ORDER BY name`
-	var pages []ChapterWithToken // we aren't actually getting tokens, but the website expects the FB ID to be in the ID field
+	var pages []ChapterWithToken // tokens aren't selected
 	err := db.Select(&pages, query)
 	if err != nil {
 		// error
 		return nil, errors.Wrap(err, "failed to select pages")
 	}
-	regions := make(map[string][]ChapterWithToken) // we aren't actually getting tokens, but the website expects the FB ID to be in the ID field
+	regions := make(map[string][]ChapterWithToken)
 	for _, p := range pages {
 		regions[p.Region] = append(regions[p.Region], p)
 	}
@@ -344,8 +344,8 @@ func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]ChapterWithToken, error) 
 }
 
 func GetChapterById(db *sqlx.DB, id int) (ChapterWithMailingList, error) {
-	query := `SELECT chapter_id, id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng, ml_type, ml_radius, ml_id
-		FROM fb_pages
+	query := `SELECT chapter_id, facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng, ml_type, ml_radius, ml_id
+		FROM chapters
 		WHERE chapter_id = ?
 		ORDER BY name`
 	var chapter ChapterWithMailingList

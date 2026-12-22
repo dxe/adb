@@ -22,7 +22,7 @@ func NewExternalEventRepository(db *sqlx.DB) *DBExternalEventRepository {
 
 func (r *DBExternalEventRepository) ListUpcomingForChapter(chapterID int, since time.Time) ([]model.ExternalEvent, error) {
 	var pageID int
-	err := r.db.Get(&pageID, `SELECT id FROM fb_pages WHERE chapter_id = ?`, chapterID)
+	err := r.db.Get(&pageID, `SELECT facebook_page_id FROM chapters WHERE chapter_id = ?`, chapterID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -37,8 +37,8 @@ func (r *DBExternalEventRepository) ListUpcomingForChapter(chapterID int, since 
 
 func (r *DBExternalEventRepository) GetChapterID(eventID string) (int, error) {
 	var chapterID int
-	err := r.db.Get(&chapterID, `SELECT p.chapter_id FROM fb_events e
-		JOIN fb_pages p ON p.id = e.page_id
+	err := r.db.Get(&chapterID, `SELECT c.chapter_id FROM fb_events e
+		JOIN chapters c ON c.facebook_page_id = e.page_id
 		WHERE e.id = ?`, eventID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("%w: external event %s not found", model.ErrNotFound, eventID)
@@ -62,7 +62,7 @@ func (r *DBExternalEventRepository) Cancel(chapterID int, eventID string) error 
 func (r *DBExternalEventRepository) updateForChapter(chapterID int, eventID string, set string, setArgs ...interface{}) error {
 	args := append(setArgs, eventID, chapterID)
 	res, err := r.db.Exec(`UPDATE fb_events SET `+set+` WHERE id = ?
-		AND page_id IN (SELECT id FROM fb_pages WHERE chapter_id = ?)`, args...)
+		AND page_id IN (SELECT facebook_page_id FROM chapters WHERE chapter_id = ?)`, args...)
 	if err != nil {
 		return fmt.Errorf("failed to update external event: %w", err)
 	}
@@ -77,7 +77,7 @@ func (r *DBExternalEventRepository) updateForChapter(chapterID int, eventID stri
 	// from the event not belonging to the chapter.
 	var found int
 	err = r.db.Get(&found, `SELECT 1 FROM fb_events WHERE id = ?
-		AND page_id IN (SELECT id FROM fb_pages WHERE chapter_id = ?)`, eventID, chapterID)
+		AND page_id IN (SELECT facebook_page_id FROM chapters WHERE chapter_id = ?)`, eventID, chapterID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("%w: external event %s not found", model.ErrNotFound, eventID)
 	}

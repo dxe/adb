@@ -96,7 +96,7 @@ func Reset(db *sqlx.DB) error {
 // this constant; without the seed, the next InsertChapter call from a test
 // would unintentionally claim chapter_id = 1.
 func seedSFBayChapter(ctx context.Context, conn *sql.Conn) error {
-	res, err := conn.ExecContext(ctx, "INSERT INTO fb_pages (name, fb_url) VALUES (?, '')", shared.SFBayChapterName)
+	res, err := conn.ExecContext(ctx, "INSERT INTO chapters (name, fb_url) VALUES (?, '')", shared.SFBayChapterName)
 	if err != nil {
 		return fmt.Errorf("seed SF Bay chapter: %w", err)
 	}

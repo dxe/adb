@@ -55,7 +55,7 @@ SELECT
   a.facebook,
   a.id,
   a.chapter_id,
-  IFNULL(fp.name, '') AS chapter_name,
+  IFNULL(chapters.name, '') AS chapter_name,
   a.hidden,
   a.mpi,
   a.notes,
@@ -237,7 +237,7 @@ LEFT JOIN (
   ) currentMonth on currentMonth.activist_id = activists.id
 ) mpp_requirements on mpp_requirements.activist_id_mpp = a.id
 
-LEFT JOIN fb_pages fp ON fp.chapter_id = a.chapter_id
+LEFT JOIN chapters ON chapters.chapter_id = a.chapter_id
 `
 
 const insertActivistQuery string = `INSERT INTO activists SET ` +

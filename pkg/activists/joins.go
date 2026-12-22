@@ -95,7 +95,7 @@ LEFT JOIN LATERAL (
 
 	chapterJoin = joinSpec{
 		Key: chapterKey,
-		SQL: fmt.Sprintf("LEFT JOIN fb_pages %s ON %s.chapter_id = %s.chapter_id", chapterKey, chapterKey, activistTableAlias),
+		SQL: fmt.Sprintf("LEFT JOIN chapters %s ON %s.chapter_id = %s.chapter_id", chapterKey, chapterKey, activistTableAlias),
 	}
 
 	lastActionSubqueryJoin = joinSpec{
