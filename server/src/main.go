@@ -271,7 +271,6 @@ func router() (*mux.Router, *sqlx.DB) {
 	router.HandleFunc("/apply", main.ApplicationFormHandler)
 	router.HandleFunc("/interest", main.InterestFormHandler)
 	router.Handle("/international", alice.New(transport.AllowWebsitePost).ThenFunc(main.InternationalFormHandler))
-	router.HandleFunc("/places_api_key", main.PlacesAPIKeyHandler).Methods(http.MethodGet)
 
 	// Error pages
 	router.HandleFunc("/403", main.ForbiddenHandler)
@@ -1943,17 +1942,17 @@ func (c MainController) ListAllChapters(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, chapters)
 }
 
-// redirectToV2 sends legacy public form URLs to their Next.js replacements, preserving the query string.
-func redirectToV2(w http.ResponseWriter, r *http.Request, path string) {
+// redirectWithQuery sends legacy public form URLs to their replacements, preserving the query string.
+func redirectWithQuery(w http.ResponseWriter, r *http.Request, url string) {
 	if r.URL.RawQuery != "" {
-		path += "?" + r.URL.RawQuery
+		url += "?" + r.URL.RawQuery
 	}
-	http.Redirect(w, r, path, http.StatusFound)
+	http.Redirect(w, r, url, http.StatusFound)
 }
 
 func (c MainController) ApplicationFormHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
-		redirectToV2(w, r, "/v2/apply")
+		redirectWithQuery(w, r, "/v2/apply")
 		return
 	}
 	if r.Method == "POST" {
@@ -1988,7 +1987,7 @@ func (c MainController) ApplicationFormHandler(w http.ResponseWriter, r *http.Re
 
 func (c MainController) InterestFormHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
-		redirectToV2(w, r, "/v2/interest")
+		redirectWithQuery(w, r, "/v2/interest")
 		return
 	}
 	if r.Method == "POST" {
@@ -2022,16 +2021,9 @@ func (c MainController) InterestFormHandler(w http.ResponseWriter, r *http.Reque
 	}
 }
 
-// PlacesAPIKeyHandler serves the referrer-restricted Places key to public pages.
-func (c MainController) PlacesAPIKeyHandler(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{
-		"googlePlacesApiKey": config.GooglePlacesAPIKey,
-	})
-}
-
 func (c MainController) InternationalFormHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
-		redirectToV2(w, r, "/v2/international")
+		redirectWithQuery(w, r, "https://www.directactioneverywhere.com/join")
 		return
 	}
 	if r.Method == "POST" {

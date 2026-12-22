@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   basePath: '/v2',
+  redirects: async () => [
+    {
+      // The join form moved to the website; old links to it are still around.
+      source: '/international',
+      destination: 'https://www.directactioneverywhere.com/join',
+      permanent: false,
+    },
+  ],
   output: 'standalone',
   turbopack: {
     // Keep the repo root: Dockerfile.frontend-v2 relies on the standalone
