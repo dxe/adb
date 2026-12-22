@@ -32,7 +32,7 @@ export function ApplyForm() {
   })
 
   function handleNotLocal() {
-    router.push('/international')
+    router.push('https://www.directactioneverywhere.com/join')
   }
 
   function handleApply() {

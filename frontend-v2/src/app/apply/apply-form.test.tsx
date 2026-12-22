@@ -45,12 +45,14 @@ describe('ApplyForm', () => {
     ).toBeInTheDocument()
   })
 
-  it('sends non-local applicants to the international form', async () => {
+  it('sends non-local applicants to the website join form', async () => {
     const user = userEvent.setup()
     renderForm()
 
     await user.click(screen.getByRole('button', { name: 'No' }))
 
-    expect(mockPush).toHaveBeenCalledWith('/international')
+    expect(mockPush).toHaveBeenCalledWith(
+      'https://www.directactioneverywhere.com/join',
+    )
   })
 })
