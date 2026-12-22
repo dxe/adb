@@ -18,52 +18,52 @@ func SyncFacebookEvents(db *sqlx.DB) {
 		}
 	}()
 
-	// get pages from database
-	pages, err := model.GetChaptersWithFacebookTokens(db)
+	// get chapters from database
+	chapters, err := model.GetChaptersWithFacebookTokens(db)
 	if err != nil {
-		log.Error().Msgf("Error getting FB pages from database: %v", err)
+		log.Error().Msgf("Error getting chapters with Facebook tokens from database: %v", err)
 		return
 	}
-	if pages == nil {
-		log.Info().Msg("There are no Facebook pages to sync.")
+	if chapters == nil {
+		log.Info().Msg("There are no chapters with Facebook tokens to sync.")
 		return
 	}
-	for _, page := range pages {
-		err := syncFacebookEventsForPage(db, page)
+	for _, chapter := range chapters {
+		err := syncFacebookEventsForChapter(db, chapter)
 		if err != nil {
-			log.Error().Msgf("Sync failed for page %v: %v", page.Name, err.Error())
+			log.Error().Msgf("Sync failed for chapter %v: %v", chapter.Name, err.Error())
 		}
 	}
 }
 
-func syncFacebookEventsForPage(db *sqlx.DB, page model.ChapterWithToken) error {
-	log.Debug().Msgf("Getting FB events from %v (%v)", page.Name, page.FacebookPageID)
-	events, err := getFacebookEvents(page) // gets events from FB API
+func syncFacebookEventsForChapter(db *sqlx.DB, chapter model.ChapterWithToken) error {
+	log.Debug().Msgf("Getting FB events from %v (%v)", chapter.Name, chapter.FacebookPageID)
+	events, err := getFacebookEvents(chapter) // gets events from FB API
 	if err != nil {
 		return fmt.Errorf("failed to fetch events: %v", err)
 	}
 	if len(events) == 0 {
-		log.Info().Msgf("No events returned from Facebook for %v.", page.Name)
+		log.Info().Msgf("No events returned from Facebook for %v.", chapter.Name)
 		return nil
 	}
 
 	for _, event := range events {
-		err := parseAndUpsertFacebookEvent(db, event, page)
+		err := parseAndUpsertFacebookEvent(db, event, chapter)
 		if err != nil {
 			// print the error, but keep trying for the rest of the events
 			log.Error().Msgf("Error parsing/upserting event %v (%v): %v", event.Name, event.ID, err.Error())
 
 		}
 	}
-	log.Info().Msgf("Processed %v events for %v", len(events), page.Name)
+	log.Info().Msgf("Processed %v events for %v", len(events), chapter.Name)
 	return nil
 }
 
-func parseAndUpsertFacebookEvent(db *sqlx.DB, event FacebookEvent, page model.ChapterWithToken) error {
+func parseAndUpsertFacebookEvent(db *sqlx.DB, event FacebookEvent, chapter model.ChapterWithToken) error {
 	// if event has event_times, then insert the sub-events instead
 	if event.EventTimes != nil {
 		for _, subEvent := range event.EventTimes {
-			err := parseAndUpsertFacebookEvent(db, subEvent, page)
+			err := parseAndUpsertFacebookEvent(db, subEvent, chapter)
 			if err != nil {
 				return errors.New("failed to insert FB sub-events for: " + event.Name + ": " + err.Error())
 			}
@@ -72,7 +72,7 @@ func parseAndUpsertFacebookEvent(db *sqlx.DB, event FacebookEvent, page model.Ch
 	}
 
 	// if event has no event_times (sub-events), then just insert the event
-	parsedEvent, err := parseFacebookEvent(event, page)
+	parsedEvent, err := parseFacebookEvent(event, chapter)
 	if err != nil {
 		return errors.New("failed to parse FB event: " + event.Name + ": " + err.Error())
 	}
@@ -83,7 +83,7 @@ func parseAndUpsertFacebookEvent(db *sqlx.DB, event FacebookEvent, page model.Ch
 	return nil
 }
 
-func parseFacebookEvent(fbEvent FacebookEvent, page model.ChapterWithToken) (model.ExternalEvent, error) {
+func parseFacebookEvent(fbEvent FacebookEvent, chapter model.ChapterWithToken) (model.ExternalEvent, error) {
 	fbTimeLayout := "2006-01-02T15:04:05-0700"
 	startTime, err := time.Parse(fbTimeLayout, fbEvent.StartTime)
 	if err != nil {
@@ -108,7 +108,7 @@ func parseFacebookEvent(fbEvent FacebookEvent, page model.ChapterWithToken) (mod
 	}
 	parsedEvent := model.ExternalEvent{
 		ID:              strconv.FormatInt(eventId, 10),
-		PageID:          page.FacebookPageID,
+		PageID:          chapter.FacebookPageID,
 		Name:            fbEvent.Name,
 		Description:     fbEvent.Description,
 		StartTime:       startTime,
@@ -138,30 +138,30 @@ func syncEventbriteEvents(db *sqlx.DB) {
 
 	now := time.Now().UTC()
 
-	// get pages from database
-	pages, err := model.GetChaptersWithEventbriteTokens(db)
+	// get chapters from database
+	chapters, err := model.GetChaptersWithEventbriteTokens(db)
 	if err != nil {
 		log.Error().Msg("ERROR: Failed to get chapters with Eventbrite tokens from database.")
 		return
 	}
-	if pages == nil {
-		// stop if no pages in database
-		log.Info().Msg("There are no Eventbrite pages to sync.")
+	if chapters == nil {
+		// stop if no chapters in database
+		log.Info().Msg("There are no chapters with Eventbrite tokens to sync.")
 		return
 	}
-	// for each page
-	for _, page := range pages {
+	// for each chapter
+	for _, chapter := range chapters {
 
-		log.Info().Msgf("Starting Eventbrite sync for %v (%v)", page.Name, page.EventbriteID)
+		log.Info().Msgf("Starting Eventbrite sync for %v (%v)", chapter.Name, chapter.EventbriteID)
 
-		ebEvents, err := getUpcomingEventsFromEventbrite(page)
+		ebEvents, err := getUpcomingEventsFromEventbrite(chapter)
 		if err != nil {
 			// Warn instead of Error until we can fix known issue:
 			// Error getting upcoming events from Eventbrite: failed to get upcoming events from Eventbrite: GET request failed. Status: 502
 			log.Warn().Msgf("Error getting upcoming events from Eventbrite: %v", err)
 		}
 
-		dbEvents, err := model.GetExternalEvents(db, page.FacebookPageID, now, time.Time{})
+		dbEvents, err := model.GetExternalEvents(db, chapter.FacebookPageID, now, time.Time{})
 		if err != nil {
 			log.Error().Msgf("Error getting external events: %v", err)
 		}
@@ -172,16 +172,16 @@ func syncEventbriteEvents(db *sqlx.DB) {
 		}
 
 		// read events from db again since we may have just added the EB information to them
-		dbEvents, err = model.GetExternalEvents(db, page.FacebookPageID, now, time.Time{})
+		dbEvents, err = model.GetExternalEvents(db, chapter.FacebookPageID, now, time.Time{})
 		if err != nil {
 			log.Error().Msgf("Error getting external events: %v", err)
 		}
 
-		err = createOrUpdateEventbriteEvents(db, page, dbEvents, ebEvents)
+		err = createOrUpdateEventbriteEvents(db, chapter, dbEvents, ebEvents)
 		if err != nil {
 			// Warn instead of Error until we can fix known issue:
 			// "error creating venue: request failed: POST request failed. Status: 502; Body: ..."
-			log.Warn().Msgf("Error syncing Eventbrite events for chapter %v: %v", page.Name, err)
+			log.Warn().Msgf("Error syncing Eventbrite events for chapter %v: %v", chapter.Name, err)
 		}
 	}
 }

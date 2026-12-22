@@ -1879,13 +1879,13 @@ func (c MainController) FindNearestChaptersDeprecatedHandler(w http.ResponseWrit
 	}
 
 	// run query
-	pages, err := model.FindNearestChaptersSortedByDistanceDeprecated(c.db, lat, lng)
+	chapters, err := model.FindNearestChaptersSortedByDistanceDeprecated(c.db, lat, lng)
 	if err != nil {
 		panic(err)
 	}
 
 	// return json
-	writeJSON(w, pages)
+	writeJSON(w, chapters)
 }
 
 func (c MainController) FindNearestChaptersHandler(w http.ResponseWriter, r *http.Request) {
@@ -1923,13 +1923,13 @@ func (c MainController) FindChapterById(w http.ResponseWriter, r *http.Request) 
 
 func (c MainController) ListAllChaptersByRegion(w http.ResponseWriter, r *http.Request) {
 	// run query
-	pages, err := model.GetAllChaptersByRegion(c.db)
+	chaptersByRegion, err := model.GetAllChaptersByRegion(c.db)
 	if err != nil {
 		panic(err)
 	}
 
 	// return json
-	writeJSON(w, pages)
+	writeJSON(w, chaptersByRegion)
 }
 
 func (c MainController) ListAllChapters(w http.ResponseWriter, r *http.Request) {

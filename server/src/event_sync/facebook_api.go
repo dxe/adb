@@ -57,8 +57,8 @@ type Image struct {
 	Name   string
 }
 
-func getFacebookEvents(page model.ChapterWithToken) ([]FacebookEvent, error) {
-	p := facebookAPIBaseURL + "/" + strconv.Itoa(page.FacebookPageID) + "/events?include_canceled=1&fields=name,start_time,end_time,cover,attending_count,description,place,interested_count,is_canceled,event_times,is_online&limit=50&access_token=" + page.Token
+func getFacebookEvents(chapter model.ChapterWithToken) ([]FacebookEvent, error) {
+	p := facebookAPIBaseURL + "/" + strconv.Itoa(chapter.FacebookPageID) + "/events?include_canceled=1&fields=name,start_time,end_time,cover,attending_count,description,place,interested_count,is_canceled,event_times,is_online&limit=50&access_token=" + chapter.Token
 
 	var events FacebookEvents
 	err := getAPI(p, &events)
@@ -69,8 +69,8 @@ func getFacebookEvents(page model.ChapterWithToken) ([]FacebookEvent, error) {
 	return events.Data, nil
 }
 
-func getFacebookEvent(page model.ChapterWithToken, eventID string) (FacebookEvent, error) {
-	p := facebookAPIBaseURL + "/" + eventID + "?fields=name,start_time,end_time,cover,attending_count,description,place,interested_count,is_canceled,event_times,is_online&limit=50&access_token=" + page.Token
+func getFacebookEvent(chapter model.ChapterWithToken, eventID string) (FacebookEvent, error) {
+	p := facebookAPIBaseURL + "/" + eventID + "?fields=name,start_time,end_time,cover,attending_count,description,place,interested_count,is_canceled,event_times,is_online&limit=50&access_token=" + chapter.Token
 
 	var event FacebookEvent
 	err := getAPI(p, &event)
