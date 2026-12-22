@@ -109,28 +109,28 @@ func (o *Organizers) Scan(value interface{}) error {
 func GetChaptersWithFacebookTokens(db *sqlx.DB) ([]ChapterWithToken, error) {
 	query := `SELECT facebook_page_id, name, lat, lng, token FROM chapters WHERE token <> '' and facebook_page_id <> 0`
 
-	var pages []ChapterWithToken
-	err := db.Select(&pages, query)
+	var chapters []ChapterWithToken
+	err := db.Select(&chapters, query)
 	if err != nil {
 		// error
-		return nil, errors.Wrap(err, "failed to select pages")
+		return nil, errors.Wrap(err, "failed to select chapters")
 	}
 
-	return pages, nil
+	return chapters, nil
 }
 
 func GetChaptersWithEventbriteTokens(db *sqlx.DB) ([]ChapterWithToken, error) {
 	query := `SELECT facebook_page_id, name, eventbrite_id, eventbrite_token FROM chapters
 		WHERE eventbrite_token <> '' and eventbrite_id <> ''`
 
-	var pages []ChapterWithToken
-	err := db.Select(&pages, query)
+	var chapters []ChapterWithToken
+	err := db.Select(&chapters, query)
 	if err != nil {
 		// error
-		return nil, errors.Wrap(err, "failed to select pages")
+		return nil, errors.Wrap(err, "failed to select chapters")
 	}
 
-	return pages, nil
+	return chapters, nil
 }
 
 // for the chapter management admin page on the ADB itself – NOTE THAT THIS RETURNS TOKENS, SO IT SHOULD NOT BE MADE PUBLIC
@@ -154,14 +154,14 @@ func GetAllChapters(db *sqlx.DB) ([]ChapterWithToken, error) {
 
 		FROM chapters
 		ORDER BY name`
-	var pages []ChapterWithToken
-	err := db.Select(&pages, query)
+	var chapters []ChapterWithToken
+	err := db.Select(&chapters, query)
 	if err != nil {
 		// error
-		return nil, errors.Wrap(err, "failed to select pages")
+		return nil, errors.Wrap(err, "failed to select chapters")
 	}
 
-	return pages, nil
+	return chapters, nil
 }
 
 // for the chapter management admin page on the ADB itself
@@ -185,22 +185,22 @@ func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
 
 		FROM chapters
 		WHERE chapter_id = ?`
-	var pages []ChapterWithToken
-	err := db.Select(&pages, query, id)
+	var chapters []ChapterWithToken
+	err := db.Select(&chapters, query, id)
 	if err != nil {
-		return ChapterWithToken{}, errors.Wrap(err, "failed to select page")
+		return ChapterWithToken{}, errors.Wrap(err, "failed to select chapter")
 	}
-	if len(pages) == 0 {
-		return ChapterWithToken{}, errors.New("Could not find page")
+	if len(chapters) == 0 {
+		return ChapterWithToken{}, errors.New("could not find chapter")
 	}
-	if len(pages) > 1 {
-		return ChapterWithToken{}, errors.New("Found too many pages")
+	if len(chapters) > 1 {
+		return ChapterWithToken{}, errors.New("found too many chapters")
 	}
-	return pages[0], nil
+	return chapters[0], nil
 }
 
 // for the chapter management admin page on the ADB itself
-func UpdateChapter(db *sqlx.DB, page ChapterWithToken) (int, error) {
+func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 	_, err := db.NamedExec(`UPDATE chapters
 		SET name = :name,
 		flag = :flag,
@@ -219,12 +219,12 @@ func UpdateChapter(db *sqlx.DB, page ChapterWithToken) (int, error) {
 		organizers = :organizers,
 		email_token = :email_token,
 		last_checkin_email_sent = :last_checkin_email_sent
-		WHERE chapter_id = :chapter_id`, page)
+		WHERE chapter_id = :chapter_id`, chapter)
 	if err != nil {
-		return 0, errors.Wrapf(err, "failed to update chapter %d", page.ChapterID)
+		return 0, errors.Wrapf(err, "failed to update chapter %d", chapter.ChapterID)
 	}
-	log.Printf("Updated chapter %d", page.ChapterID)
-	return page.ChapterID, nil
+	log.Printf("Updated chapter %d", chapter.ChapterID)
+	return chapter.ChapterID, nil
 }
 
 // for the chapter management admin page on the ADB itself
@@ -250,17 +250,17 @@ func DeleteChapter(db *sqlx.DB, chapter int) error {
 }
 
 // for the chapter management admin page on the ADB itself
-func InsertChapter(db *sqlx.DB, page ChapterWithToken) (int, error) {
+func InsertChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 	res, err := db.NamedExec(`INSERT INTO chapters ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token )
-		VALUES ( :name, :flag, :fb_url, :insta_url, :twitter_url, :email, :region, :lat, :lng, :mentor, :country, :notes, :last_contact, :last_action, :organizers, :email_token )`, page)
+		VALUES ( :name, :flag, :fb_url, :insta_url, :twitter_url, :email, :region, :lat, :lng, :mentor, :country, :notes, :last_contact, :last_action, :organizers, :email_token )`, chapter)
 	if err != nil {
-		return 0, errors.Wrapf(err, "failed to insert chapter %q", page.Name)
+		return 0, errors.Wrapf(err, "failed to insert chapter %q", chapter.Name)
 	}
 	insertedID, err := res.LastInsertId()
 	if err != nil {
 		return 0, fmt.Errorf("error getting ID after insert: %w", err)
 	}
-	log.Printf("Inserted chapter %d (%s)", insertedID, page.Name)
+	log.Printf("Inserted chapter %d (%s)", insertedID, chapter.Name)
 	return int(insertedID), nil
 }
 
@@ -304,42 +304,41 @@ func getFindNearestChaptersQuery(lat float64, lng float64) string {
 
 // Deprecated. Use FindNearestChaptersSortedByDistance instead.
 func FindNearestChaptersSortedByDistanceDeprecated(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithToken, error) {
-	var pages []ChapterWithToken // tokens aren't selected
-	err := db.Select(&pages, getFindNearestChaptersQuery(lat, lng))
-	if err != nil {
-		// error
-		return nil, errors.Wrap(err, "failed to select pages")
-	}
-	return pages, nil
-}
-
-func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithMailingList, error) {
-	var pages []ChapterWithMailingList
-	err := db.Select(&pages, getFindNearestChaptersQuery(lat, lng))
+	var chapters []ChapterWithToken // tokens aren't selected
+	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng))
 	if err != nil {
 		// error
 		return nil, errors.Wrap(err, "failed to select chapters")
 	}
-	return pages, nil
+	return chapters, nil
 }
 
-// returns pages grouped by region
+func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithMailingList, error) {
+	var chapters []ChapterWithMailingList
+	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng))
+	if err != nil {
+		// error
+		return nil, errors.Wrap(err, "failed to select chapters")
+	}
+	return chapters, nil
+}
+
+// returns chapters grouped by region
 // TODO: update this function (and the website) to handle data in the normal Chapter struct instead of w/ Token
 func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]ChapterWithToken, error) {
 	query := `SELECT facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
 		FROM chapters
 		ORDER BY name`
-	var pages []ChapterWithToken // tokens aren't selected
-	err := db.Select(&pages, query)
+	var chapters []ChapterWithToken // tokens aren't selected
+	err := db.Select(&chapters, query)
 	if err != nil {
 		// error
-		return nil, errors.Wrap(err, "failed to select pages")
+		return nil, errors.Wrap(err, "failed to select chapters")
 	}
 	regions := make(map[string][]ChapterWithToken)
-	for _, p := range pages {
-		regions[p.Region] = append(regions[p.Region], p)
+	for _, chapter := range chapters {
+		regions[chapter.Region] = append(regions[chapter.Region], chapter)
 	}
-	//return pages grouped into regions, nil
 	return regions, nil
 }
 
