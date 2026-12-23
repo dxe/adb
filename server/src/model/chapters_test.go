@@ -172,7 +172,7 @@ func TestParentChapterInPublicChapters(t *testing.T) {
 	require.Equal(t, mainID, nearest[1].ID)
 	require.Nil(t, nearest[1].ParentChapter)
 
-	// The signup service depends on these JSON keys.
+	// API clients depend on these JSON keys.
 	branchJSON, err := json.Marshal(branch)
 	require.NoError(t, err)
 	require.Contains(t, string(branchJSON), fmt.Sprintf(`"ParentChapter":{"ID":%d,"Name":"Main"}`, mainID))

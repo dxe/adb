@@ -39,7 +39,7 @@ type ChapterWithMailingList struct {
 	MailingListType   string  `db:"ml_type"`
 	MailingListRadius int     `db:"ml_radius"`
 	MailingListID     string  `db:"ml_id"`
-	// Nil unless this chapter is a branch. The signup service depends on this.
+	// Nil unless this chapter is a branch.
 	ParentChapter *ParentChapter `db:"parent_chapter"`
 }
 
