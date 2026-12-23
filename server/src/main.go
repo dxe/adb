@@ -80,11 +80,6 @@ const authSessionMaxAgeSeconds = 10 * // days
 // Cookie attributes. The browser identifies cookies by name + path + domain, so
 // these must stay in sync in all places they are used.
 const (
-	// Legacy cookie set by the former gorilla/csrf middleware. Only cleared on
-	// logout now; nothing reads it.
-	csrfCookieName = "_gorilla_csrf"
-	csrfCookiePath = "/"
-
 	authCookieName = "auth-session"
 	authCookiePath = "/"
 )
@@ -302,7 +297,6 @@ func router() (*mux.Router, *sqlx.DB) {
 	// Note: New endpoints should start with /api and use transport layer.
 
 	// Authed API
-	router.Handle("/api/csrf-token", csrfMiddleware(alice.New(main.apiAnyADBRoleAuthMiddleware).ThenFunc(main.CSRFTokenHandler))).Methods(http.MethodGet)
 	router.Handle("/api/activists", alice.New(main.apiOrganizerAccessAuthMiddleware).ThenFunc(main.ActivistsSearchHandler)).Methods(http.MethodPost)
 	router.Handle("/api/activists/assign", csrfMiddleware(alice.New(main.apiOrganizerAccessAuthMiddleware).ThenFunc(main.ActivistsAssignHandler))).Methods(http.MethodPost)
 	router.Handle("/api/activists/count", alice.New(main.apiOrganizerAccessAuthMiddleware).ThenFunc(main.ActivistsCountHandler)).Methods(http.MethodPost)
@@ -615,22 +609,10 @@ func (c MainController) LoginHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c MainController) LogoutHandler(w http.ResponseWriter, r *http.Request) {
-	// Clear both auth and CSRF cookies for security and to simplify state.
-
 	http.SetCookie(w, &http.Cookie{
 		Name:     authCookieName,
 		Value:    "",
 		Path:     authCookiePath,
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   config.IsProd,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     csrfCookieName,
-		Value:    "",
-		Path:     csrfCookiePath,
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   config.IsProd,
@@ -1572,17 +1554,6 @@ func (c MainController) AuthedUserInfoHandler(w http.ResponseWriter, r *http.Req
 func (c MainController) StaticResourcesHashHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{
 		"hash": config.StaticResourcesHash(),
-	})
-}
-
-// CSRFTokenHandler is kept so already-loaded frontends that fetch a token
-// keep working. CSRF protection no longer uses tokens (see csrfMiddleware),
-// so the token is empty and the X-CSRF-Token header the frontend sends is
-// ignored.
-func (c MainController) CSRFTokenHandler(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]interface{}{
-		"status":    "success",
-		"csrfToken": "",
 	})
 }
 
