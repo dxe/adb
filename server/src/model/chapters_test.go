@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/dxe/adb/testdb"
@@ -16,6 +17,7 @@ func TestGetAdminChapterByID(t *testing.T) {
 
 	id, insErr := InsertChapter(db, ChapterWithToken{
 		Name: "FooChapter",
+		Slug: "foo-chapter",
 	})
 	if insErr != nil {
 		t.Fatalf("error inserting chapter: %v", insErr)
@@ -35,6 +37,7 @@ func TestGetChapterByID(t *testing.T) {
 
 	id, insErr := InsertChapter(db, ChapterWithToken{
 		Name:       "FooChapter",
+		Slug:       "foo-chapter",
 		Flag:       "x",
 		FbURL:      "fb-foo",
 		TwitterURL: "tw-foo",
@@ -108,11 +111,13 @@ func TestFindNearestChaptersSortedByDistanceDeprecated(t *testing.T) {
 	ids := insertChapters(db, []ChapterWithToken{
 		{
 			Name: "ChapterA",
+			Slug: "chapter-a",
 			Lat:  -50,
 			Lng:  -25,
 		},
 		{
 			Name: "ChapterB",
+			Slug: "chapter-b",
 			Lat:  -50,
 			Lng:  -50,
 		},
@@ -132,11 +137,13 @@ func TestFindNearestChaptersSortedByDistance(t *testing.T) {
 	ids := insertChapters(db, []ChapterWithToken{
 		{
 			Name: "ChapterA",
+			Slug: "chapter-a",
 			Lat:  -50,
 			Lng:  -25,
 		},
 		{
 			Name: "ChapterB",
+			Slug: "chapter-b",
 			Lat:  -50,
 			Lng:  -50,
 		},
@@ -153,8 +160,8 @@ func TestParentChapterInPublicChapters(t *testing.T) {
 	db := testdb.NewDB()
 	defer func() { _ = db.Close() }()
 
-	mainID := insertChapters(db, []ChapterWithToken{{Name: "Main", Lat: -50, Lng: -25}})[0]
-	branchID := insertChapters(db, []ChapterWithToken{{Name: "Branch", Lat: -50, Lng: -50, ParentChapterID: &mainID}})[0]
+	mainID := insertChapters(db, []ChapterWithToken{{Name: "Main", Slug: "main", Lat: -50, Lng: -25}})[0]
+	branchID := insertChapters(db, []ChapterWithToken{{Name: "Branch", Slug: "branch", Lat: -50, Lng: -50, ParentChapterID: &mainID}})[0]
 	wantParent := &ParentChapter{ID: mainID, Name: "Main"}
 
 	branch, err := GetChapterById(db, branchID)
@@ -185,14 +192,14 @@ func TestParentChapterValidation(t *testing.T) {
 	db := testdb.NewDB()
 	defer func() { _ = db.Close() }()
 
-	ids := insertChapters(db, []ChapterWithToken{{Name: "Main"}, {Name: "Other"}})
+	ids := insertChapters(db, []ChapterWithToken{{Name: "Main", Slug: "main"}, {Name: "Other", Slug: "other"}})
 	mainID, otherID := ids[0], ids[1]
-	branchID := insertChapters(db, []ChapterWithToken{{Name: "Branch", ParentChapterID: &mainID}})[0]
+	branchID := insertChapters(db, []ChapterWithToken{{Name: "Branch", Slug: "branch", ParentChapterID: &mainID}})[0]
 	missingID := 999999
 
-	_, err := InsertChapter(db, ChapterWithToken{Name: "New", ParentChapterID: &branchID})
+	_, err := InsertChapter(db, ChapterWithToken{Name: "New", Slug: "new", ParentChapterID: &branchID})
 	require.ErrorContains(t, err, "cannot be a branch")
-	_, err = InsertChapter(db, ChapterWithToken{Name: "New", ParentChapterID: &missingID})
+	_, err = InsertChapter(db, ChapterWithToken{Name: "New", Slug: "new", ParentChapterID: &missingID})
 	require.ErrorContains(t, err, "does not exist")
 
 	setParent := func(chapterID int, parentID *int) error {
@@ -214,4 +221,63 @@ func TestParentChapterValidation(t *testing.T) {
 	require.ErrorContains(t, DeleteChapter(db, mainID), "has branches")
 	require.NoError(t, DeleteChapter(db, branchID))
 	require.NoError(t, DeleteChapter(db, mainID))
+}
+
+func TestSlugValidation(t *testing.T) {
+	db := testdb.NewDB()
+	defer func() { _ = db.Close() }()
+
+	for slug, wantErr := range map[string]string{
+		"":                       "is required",
+		"123":                    "can't be a number",
+		"Foo":                    "can only contain",
+		"foo bar":                "can only contain",
+		"foo/bar":                "can only contain",
+		"méxico":                 "can only contain",
+		"-foo":                   "can only contain",
+		"foo--bar":               "can only contain",
+		strings.Repeat("a", 101): "can't be longer",
+	} {
+		_, err := InsertChapter(db, ChapterWithToken{Name: "Foo", Slug: slug})
+		require.ErrorContains(t, err, wantErr, "slug %q", slug)
+	}
+
+	id, err := InsertChapter(db, ChapterWithToken{Name: "Foo", Slug: "foo-2"})
+	require.NoError(t, err)
+	_, err = InsertChapter(db, ChapterWithToken{Name: "Bar", Slug: "foo-2"})
+	require.ErrorContains(t, err, "Duplicate entry")
+
+	chapter, err := GetAdminChapterById(db, id)
+	require.NoError(t, err)
+	require.Equal(t, "foo-2", chapter.Slug)
+	_, err = UpdateChapter(db, chapter)
+	require.NoError(t, err)
+	chapter.Slug = "bar"
+	_, err = UpdateChapter(db, chapter)
+	require.ErrorContains(t, err, "can't be changed")
+}
+
+func TestMailingListIsActiveValidation(t *testing.T) {
+	db := testdb.NewDB()
+	defer func() { _ = db.Close() }()
+
+	_, err := InsertChapter(db, ChapterWithToken{Name: "Foo", Slug: "foo", MailingListIsActive: true})
+	require.ErrorContains(t, err, "can't be active")
+
+	id := insertChapters(db, []ChapterWithToken{{Name: "Foo", Slug: "foo"}})[0]
+	chapter, err := GetAdminChapterById(db, id)
+	require.NoError(t, err)
+	require.False(t, chapter.MailingListIsActive)
+
+	chapter.MailingListIsActive = true
+	_, err = UpdateChapter(db, chapter)
+	require.ErrorContains(t, err, "can't be active")
+
+	_, err = db.Exec(`UPDATE chapters SET ml_type = 'Sendy' WHERE chapter_id = ?`, id)
+	require.NoError(t, err)
+	_, err = UpdateChapter(db, chapter)
+	require.NoError(t, err)
+	chapter, err = GetAdminChapterById(db, id)
+	require.NoError(t, err)
+	require.True(t, chapter.MailingListIsActive)
 }

@@ -17,7 +17,9 @@ export const organizerFormSchema = z.object({
 
 export const chapterFormSchema = z.object({
   name: z.string().trim().max(100),
+  slug: z.string().trim(),
   parentChapterId: z.number().nullable(),
+  mailingListIsActive: z.boolean(),
   mentor: z.string().trim().max(100),
   notes: z.string().trim().max(512),
   region: z.string(),
@@ -60,7 +62,9 @@ export function toInitialValues(
 ): ChapterFormValues {
   return {
     name: chapter?.Name ?? '',
+    slug: chapter?.Slug ?? '',
     parentChapterId: chapter?.ParentChapterID ?? null,
+    mailingListIsActive: chapter?.MailingListIsActive ?? false,
     mentor: chapter?.Mentor ?? '',
     notes: chapter?.Notes ?? '',
     region: chapter?.Region ?? '',
@@ -90,7 +94,9 @@ export function buildChapterPayload(
     ...chapter,
     Name: values.name,
     Flag: COUNTRIES.find((c) => c.code === values.country)?.flag ?? '',
+    Slug: values.slug,
     ParentChapterID: values.parentChapterId,
+    MailingListIsActive: values.mailingListIsActive,
     Mentor: values.mentor,
     Notes: values.notes,
     Region: values.region,
