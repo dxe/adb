@@ -1,6 +1,7 @@
 package persistence
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 // one upcoming event on that page. It returns the chapter ID.
 func seedChapterWithEvent(t *testing.T, db *sqlx.DB, pageID int, name, eventID string) int {
 	t.Helper()
-	_, err := db.Exec(`INSERT INTO chapters (facebook_page_id, name, fb_url) VALUES (?, ?, '')`, pageID, name)
+	_, err := db.Exec(`INSERT INTO chapters (facebook_page_id, name, slug, fb_url) VALUES (?, ?, ?, '')`, pageID, name, fmt.Sprintf("page-%d", pageID))
 	require.NoError(t, err)
 	var chapterID int
 	require.NoError(t, db.Get(&chapterID, `SELECT chapter_id FROM chapters WHERE facebook_page_id = ?`, pageID))
@@ -52,7 +53,7 @@ func TestExternalEvents_ListForChapterWithoutPageIsEmpty(t *testing.T) {
 
 	seedChapterWithEvent(t, db, 9001, "Chapter A", "1001")
 	// Chapter with no Facebook page (id 0).
-	_, err := db.Exec(`INSERT INTO chapters (facebook_page_id, name, fb_url) VALUES (0, 'No Page', '')`)
+	_, err := db.Exec(`INSERT INTO chapters (facebook_page_id, name, slug, fb_url) VALUES (0, 'No Page', 'no-page', '')`)
 	require.NoError(t, err)
 	var chapterID int
 	require.NoError(t, db.Get(&chapterID, `SELECT chapter_id FROM chapters WHERE name = 'No Page'`))

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -98,6 +99,10 @@ type ChapterWithToken struct {
 	EmailToken           string       `db:"email_token"`
 	// ID of this branch's main chapter, or nil if this isn't a branch. Only selected for the admin page.
 	ParentChapterID *int `db:"parent_chapter_id" json:",omitempty"`
+	// Identifies the chapter in website URLs. Only selected for the admin page.
+	Slug string `db:"slug" json:",omitempty"`
+	// Whether organizers regularly send emails to the mailing list. Only selected for the admin page.
+	MailingListIsActive bool `db:"ml_is_active" json:",omitempty"`
 }
 
 type Organizer struct {
@@ -175,7 +180,7 @@ func GetAllChapters(db *sqlx.DB) ([]ChapterWithToken, error) {
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
-		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id
+		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id, slug, ml_is_active
 
 		FROM chapters
 		ORDER BY name`
@@ -206,7 +211,7 @@ func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
-		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id
+		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id, slug, ml_is_active
 
 		FROM chapters
 		WHERE chapter_id = ?`
@@ -259,6 +264,62 @@ func checkParentChapterUnchanged(db *sqlx.DB, chapter ChapterWithToken) error {
 	return nil
 }
 
+const maxSlugLength = 100
+
+var (
+	slugRegexp   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	numberRegexp = regexp.MustCompile(`^[0-9]+$`)
+)
+
+// validateSlug checks that a new chapter's slug is safe to use in URLs and can't be confused with a chapter ID.
+func validateSlug(slug string) error {
+	if slug == "" {
+		return fmt.Errorf("URL slug is required")
+	}
+	if len(slug) > maxSlugLength {
+		return fmt.Errorf("URL slug can't be longer than %d characters", maxSlugLength)
+	}
+	if !slugRegexp.MatchString(slug) {
+		return fmt.Errorf("URL slug can only contain lowercase letters and numbers, separated by single dashes")
+	}
+	if numberRegexp.MatchString(slug) {
+		return fmt.Errorf("URL slug can't be a number")
+	}
+	return nil
+}
+
+// checkSlugUnchanged returns an error if the update would change the chapter's slug, which would break links to it.
+func checkSlugUnchanged(db *sqlx.DB, chapter ChapterWithToken) error {
+	var slug string
+	err := db.Get(&slug, `SELECT slug FROM chapters WHERE chapter_id = ?`, chapter.ChapterID)
+	if err != nil {
+		return fmt.Errorf("failed to get slug of chapter %d: %w", chapter.ChapterID, err)
+	}
+	if chapter.Slug != slug {
+		return fmt.Errorf("the URL slug can't be changed after creation")
+	}
+	return nil
+}
+
+var errActiveWithoutMailingList = errors.New("the mailing list can't be active because the chapter doesn't have one")
+
+// validateMailingListIsActive checks that an existing chapter has a mailing list if it's being marked active.
+func validateMailingListIsActive(db *sqlx.DB, chapter ChapterWithToken) error {
+	if !chapter.MailingListIsActive {
+		return nil
+	}
+	// The type is read from the database because the admin page doesn't include it.
+	var mailingListType string
+	err := db.Get(&mailingListType, `SELECT ml_type FROM chapters WHERE chapter_id = ?`, chapter.ChapterID)
+	if err != nil {
+		return fmt.Errorf("failed to get mailing list type of chapter %d: %w", chapter.ChapterID, err)
+	}
+	if mailingListType == "" {
+		return errActiveWithoutMailingList
+	}
+	return nil
+}
+
 func chapterHasBranches(db *sqlx.DB, chapterID int) (bool, error) {
 	var hasBranches bool
 	err := db.Get(&hasBranches, `SELECT EXISTS (SELECT 1 FROM chapters WHERE parent_chapter_id = ?)`, chapterID)
@@ -271,6 +332,12 @@ func chapterHasBranches(db *sqlx.DB, chapterID int) (bool, error) {
 // for the chapter management admin page on the ADB itself
 func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 	if err := checkParentChapterUnchanged(db, chapter); err != nil {
+		return 0, err
+	}
+	if err := checkSlugUnchanged(db, chapter); err != nil {
+		return 0, err
+	}
+	if err := validateMailingListIsActive(db, chapter); err != nil {
 		return 0, err
 	}
 
@@ -291,6 +358,7 @@ func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 		last_action = :last_action,
 		organizers = :organizers,
 		email_token = :email_token,
+		ml_is_active = :ml_is_active,
 		last_checkin_email_sent = :last_checkin_email_sent
 		WHERE chapter_id = :chapter_id`, chapter)
 	if err != nil {
@@ -335,9 +403,16 @@ func InsertChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 	if err := validateParentChapter(db, chapter.ParentChapterID); err != nil {
 		return 0, err
 	}
+	if err := validateSlug(chapter.Slug); err != nil {
+		return 0, err
+	}
+	// New chapters never have a mailing list; it's set up later with the CLI.
+	if chapter.MailingListIsActive {
+		return 0, errActiveWithoutMailingList
+	}
 
-	res, err := db.NamedExec(`INSERT INTO chapters ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token, parent_chapter_id )
-		VALUES ( :name, :flag, :fb_url, :insta_url, :twitter_url, :email, :region, :lat, :lng, :mentor, :country, :notes, :last_contact, :last_action, :organizers, :email_token, :parent_chapter_id )`, chapter)
+	res, err := db.NamedExec(`INSERT INTO chapters ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token, parent_chapter_id, slug )
+		VALUES ( :name, :flag, :fb_url, :insta_url, :twitter_url, :email, :region, :lat, :lng, :mentor, :country, :notes, :last_contact, :last_action, :organizers, :email_token, :parent_chapter_id, :slug )`, chapter)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed to insert chapter %q", chapter.Name)
 	}
@@ -371,6 +446,7 @@ func CleanChapterData(db *sqlx.DB, body io.Reader) (ChapterWithToken, error) {
 	}
 
 	chapter.Name = strings.TrimSpace(chapter.Name)
+	chapter.Slug = strings.TrimSpace(chapter.Slug)
 
 	// TODO: trim space off more fields
 

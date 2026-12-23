@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -119,6 +120,29 @@ export const BasicInfoSection = ({
         )}
       </form.Field>
 
+      <form.Field name="slug">
+        {(field) => (
+          <div className="space-y-1">
+            <Label htmlFor="chapter-slug">URL slug</Label>
+            <Input
+              id="chapter-slug"
+              value={field.state.value}
+              onChange={(e) => field.handleChange(e.target.value)}
+              onBlur={field.handleBlur}
+              disabled={isEditing}
+              placeholder="chapter-name"
+              maxLength={100}
+            />
+            <p className="text-xs text-muted-foreground">
+              Identifies the chapter in website links.{' '}
+              {isEditing
+                ? "Can't be changed after creation."
+                : "Use lowercase letters, numbers and dashes. It can't be changed later."}
+            </p>
+          </div>
+        )}
+      </form.Field>
+
       <form.Field name="mentor">
         {(field) => (
           <div className="space-y-1">
@@ -135,6 +159,35 @@ export const BasicInfoSection = ({
       </form.Field>
 
       <ParentChapterField form={form} isEditing={isEditing} />
+
+      {/* New chapters don't have a mailing list yet. */}
+      {isEditing && (
+        <form.Field name="mailingListIsActive">
+          {(field) => (
+            <div className="space-y-1 md:col-span-2">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="chapter-ml-is-active"
+                  checked={field.state.value}
+                  onCheckedChange={(checked) =>
+                    field.handleChange(Boolean(checked))
+                  }
+                />
+                <Label
+                  htmlFor="chapter-ml-is-active"
+                  className="cursor-pointer"
+                >
+                  Mailing list is active
+                </Label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Check this if organizers regularly send emails to the
+                chapter&apos;s mailing list.
+              </p>
+            </div>
+          )}
+        </form.Field>
+      )}
 
       <form.Field name="notes">
         {(field) => (

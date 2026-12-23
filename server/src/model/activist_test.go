@@ -565,6 +565,7 @@ func TestGetActivistJSONForUser_ChapterScopedByID(t *testing.T) {
 
 	otherChapterID, err := InsertChapter(db, ChapterWithToken{
 		Name: "Other Chapter",
+		Slug: "other-chapter",
 	})
 	require.NoError(t, err)
 	require.NotEqual(t, SFBayChapterIdDevTest, otherChapterID)
@@ -585,6 +586,7 @@ func TestPatchActivist_OrganizerCanOnlyPatchOwnChapter(t *testing.T) {
 
 	otherChapterID, err := InsertChapter(db, ChapterWithToken{
 		Name: "Other Chapter",
+		Slug: "other-chapter",
 	})
 	require.NoError(t, err)
 	require.NotEqual(t, SFBayChapterIdDevTest, otherChapterID)

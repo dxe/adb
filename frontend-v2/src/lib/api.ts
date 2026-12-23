@@ -178,6 +178,8 @@ const ChapterAdminSchema = z
     ChapterID: z.number(),
     ParentChapterID: z.number().nullish(),
     Name: z.string(),
+    Slug: z.string(),
+    MailingListIsActive: z.boolean().default(false),
     Flag: z.string(),
     FbURL: z.string(),
     TwitterURL: z.string(),

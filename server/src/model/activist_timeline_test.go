@@ -162,7 +162,7 @@ func TestGetActivistTimeline_ChapterAccess(t *testing.T) {
 	require.NoError(t, err)
 	mustInsertTimelineInteraction(t, db, activist.ID, "2024-05-05 12:00:00", "phone")
 
-	otherChapterID, err := InsertChapter(db, ChapterWithToken{Name: "Other Chapter"})
+	otherChapterID, err := InsertChapter(db, ChapterWithToken{Name: "Other Chapter", Slug: "other-chapter"})
 	require.NoError(t, err)
 	require.NotEqual(t, SFBayChapterIdDevTest, otherChapterID)
 
