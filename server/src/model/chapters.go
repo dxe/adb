@@ -224,35 +224,37 @@ func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
 	return chapters[0], nil
 }
 
-// validateParentChapter checks that the chapter's parent, if any, exists and that there would be no branches of branches.
-func validateParentChapter(db *sqlx.DB, chapter ChapterWithToken) error {
-	if chapter.ParentChapterID == nil {
+// validateParentChapter checks that a new chapter's parent, if any, exists and isn't itself a branch.
+func validateParentChapter(db *sqlx.DB, parentID *int) error {
+	if parentID == nil {
 		return nil
 	}
-	parentID := *chapter.ParentChapterID
-
-	if parentID == chapter.ChapterID {
-		return fmt.Errorf("a chapter cannot be its own parent")
-	}
-
 	var parentIsBranch bool
-	err := db.Get(&parentIsBranch, `SELECT parent_chapter_id IS NOT NULL FROM chapters WHERE chapter_id = ?`, parentID)
+	err := db.Get(&parentIsBranch, `SELECT parent_chapter_id IS NOT NULL FROM chapters WHERE chapter_id = ?`, *parentID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("parent chapter %d does not exist", parentID)
+		return fmt.Errorf("parent chapter %d does not exist", *parentID)
 	}
 	if err != nil {
-		return fmt.Errorf("failed to get parent chapter %d: %w", parentID, err)
+		return fmt.Errorf("failed to get parent chapter %d: %w", *parentID, err)
 	}
 	if parentIsBranch {
 		return fmt.Errorf("the parent chapter cannot be a branch of another chapter")
 	}
+	return nil
+}
 
-	hasBranches, err := chapterHasBranches(db, chapter.ChapterID)
+// checkParentChapterUnchanged returns an error if the update would change the chapter's parent. The parent can only be
+// set when creating a chapter, so that the tech team can review later changes and plan a migration of activists if
+// needed.
+func checkParentChapterUnchanged(db *sqlx.DB, chapter ChapterWithToken) error {
+	var unchanged bool
+	err := db.Get(&unchanged, `SELECT parent_chapter_id <=> ? FROM chapters WHERE chapter_id = ?`,
+		chapter.ParentChapterID, chapter.ChapterID)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get parent of chapter %d: %w", chapter.ChapterID, err)
 	}
-	if hasBranches {
-		return fmt.Errorf("a chapter that has branches cannot have a parent chapter")
+	if !unchanged {
+		return fmt.Errorf("the parent chapter can't be changed after creation; please contact the tech team")
 	}
 	return nil
 }
@@ -268,7 +270,7 @@ func chapterHasBranches(db *sqlx.DB, chapterID int) (bool, error) {
 
 // for the chapter management admin page on the ADB itself
 func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
-	if err := validateParentChapter(db, chapter); err != nil {
+	if err := checkParentChapterUnchanged(db, chapter); err != nil {
 		return 0, err
 	}
 
@@ -289,8 +291,7 @@ func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 		last_action = :last_action,
 		organizers = :organizers,
 		email_token = :email_token,
-		last_checkin_email_sent = :last_checkin_email_sent,
-		parent_chapter_id = :parent_chapter_id
+		last_checkin_email_sent = :last_checkin_email_sent
 		WHERE chapter_id = :chapter_id`, chapter)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed to update chapter %d", chapter.ChapterID)
@@ -331,7 +332,7 @@ func DeleteChapter(db *sqlx.DB, chapter int) error {
 
 // for the chapter management admin page on the ADB itself
 func InsertChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
-	if err := validateParentChapter(db, chapter); err != nil {
+	if err := validateParentChapter(db, chapter.ParentChapterID); err != nil {
 		return 0, err
 	}
 

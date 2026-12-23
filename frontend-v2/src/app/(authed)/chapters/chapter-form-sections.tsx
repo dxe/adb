@@ -42,10 +42,10 @@ const NO_PARENT = 'none'
 
 const ParentChapterField = ({
   form,
-  chapterId,
+  isEditing,
 }: {
   form: ChapterFormApi
-  chapterId: number | undefined
+  isEditing: boolean
 }) => {
   const { data: chapters = [] } = useQuery({
     queryKey: CHAPTER_ADMIN_QUERY_KEY,
@@ -61,24 +61,26 @@ const ParentChapterField = ({
             onValueChange={(value) =>
               field.handleChange(value === NO_PARENT ? null : Number(value))
             }
+            // Only editable on creation, so that the tech team can review later
+            // changes and plan a migration of activists if needed.
+            disabled={isEditing}
           >
             <SelectTrigger id="chapter-parent">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={NO_PARENT}>None</SelectItem>
-              {chapters
-                .filter((c) => c.ChapterID !== chapterId)
-                .map((c) => (
-                  <SelectItem key={c.ChapterID} value={c.ChapterID.toString()}>
-                    {c.Name}
-                  </SelectItem>
-                ))}
+              {chapters.map((c) => (
+                <SelectItem key={c.ChapterID} value={c.ChapterID.toString()}>
+                  {c.Name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            Set this if the chapter is a branch. Its signups are added to the
-            parent chapter in the ADB.
+            {isEditing
+              ? "Parent chapter can't be changed after creation. Contact the tech team if it needs to change."
+              : 'Set this if the chapter is a branch. Its signups are added to the parent chapter in the ADB.'}
           </p>
         </div>
       )}
@@ -88,10 +90,10 @@ const ParentChapterField = ({
 
 export const BasicInfoSection = ({
   form,
-  chapterId,
+  isEditing,
 }: {
   form: ChapterFormApi
-  chapterId: number | undefined
+  isEditing: boolean
 }) => (
   <Section title="Basic Info">
     <div className="grid gap-4 md:grid-cols-2">
@@ -104,10 +106,10 @@ export const BasicInfoSection = ({
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
               onBlur={field.handleBlur}
-              disabled={chapterId != null}
+              disabled={isEditing}
               maxLength={100}
             />
-            {chapterId != null && (
+            {isEditing && (
               <p className="text-xs text-muted-foreground">
                 Chapter name can&apos;t be changed after creation.
               </p>
@@ -132,7 +134,7 @@ export const BasicInfoSection = ({
         )}
       </form.Field>
 
-      <ParentChapterField form={form} chapterId={chapterId} />
+      <ParentChapterField form={form} isEditing={isEditing} />
 
       <form.Field name="notes">
         {(field) => (

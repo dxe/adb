@@ -202,18 +202,16 @@ func TestParentChapterValidation(t *testing.T) {
 		_, err = UpdateChapter(db, chapter)
 		return err
 	}
-	require.ErrorContains(t, setParent(otherID, &otherID), "its own parent")
-	require.ErrorContains(t, setParent(mainID, &otherID), "has branches")
-	require.ErrorContains(t, DeleteChapter(db, mainID), "has branches")
-
-	require.NoError(t, setParent(branchID, &otherID))
+	require.ErrorContains(t, setParent(otherID, &mainID), "can't be changed")
+	require.ErrorContains(t, setParent(branchID, &otherID), "can't be changed")
+	require.ErrorContains(t, setParent(branchID, nil), "can't be changed")
+	require.NoError(t, setParent(branchID, &mainID))
+	require.NoError(t, setParent(otherID, nil))
 	branch, err := GetAdminChapterById(db, branchID)
 	require.NoError(t, err)
-	require.Equal(t, &otherID, branch.ParentChapterID)
+	require.Equal(t, &mainID, branch.ParentChapterID)
 
-	require.NoError(t, setParent(branchID, nil))
-	branch, err = GetAdminChapterById(db, branchID)
-	require.NoError(t, err)
-	require.Nil(t, branch.ParentChapterID)
-	require.NoError(t, DeleteChapter(db, otherID))
+	require.ErrorContains(t, DeleteChapter(db, mainID), "has branches")
+	require.NoError(t, DeleteChapter(db, branchID))
+	require.NoError(t, DeleteChapter(db, mainID))
 }
