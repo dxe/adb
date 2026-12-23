@@ -176,6 +176,7 @@ export type ChapterOrganizerAdmin = z.infer<typeof ChapterOrganizerAdminSchema>
 const ChapterAdminSchema = z
   .object({
     ChapterID: z.number(),
+    ParentChapterID: z.number().nullish(),
     Name: z.string(),
     Flag: z.string(),
     FbURL: z.string(),

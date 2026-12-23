@@ -148,3 +148,70 @@ func TestFindNearestChaptersSortedByDistance(t *testing.T) {
 	require.Equal(t, chapters[0].ID, ids[1])
 	require.Equal(t, chapters[1].ID, ids[0])
 }
+
+func TestParentChapterInPublicChapters(t *testing.T) {
+	db := testdb.NewDB()
+	defer func() { _ = db.Close() }()
+
+	mainID := insertChapters(db, []ChapterWithToken{{Name: "Main", Lat: -50, Lng: -25}})[0]
+	branchID := insertChapters(db, []ChapterWithToken{{Name: "Branch", Lat: -50, Lng: -50, ParentChapterID: &mainID}})[0]
+	wantParent := &ParentChapter{ID: mainID, Name: "Main"}
+
+	branch, err := GetChapterById(db, branchID)
+	require.NoError(t, err)
+	require.Equal(t, wantParent, branch.ParentChapter)
+
+	main, err := GetChapterById(db, mainID)
+	require.NoError(t, err)
+	require.Nil(t, main.ParentChapter)
+
+	nearest, err := FindNearestChaptersSortedByDistance(db, -50.01, -50.01)
+	require.NoError(t, err)
+	require.Equal(t, branchID, nearest[0].ID)
+	require.Equal(t, wantParent, nearest[0].ParentChapter)
+	require.Equal(t, mainID, nearest[1].ID)
+	require.Nil(t, nearest[1].ParentChapter)
+
+	// API clients depend on these JSON keys.
+	branchJSON, err := json.Marshal(branch)
+	require.NoError(t, err)
+	require.Contains(t, string(branchJSON), fmt.Sprintf(`"ParentChapter":{"ID":%d,"Name":"Main"}`, mainID))
+	mainJSON, err := json.Marshal(main)
+	require.NoError(t, err)
+	require.Contains(t, string(mainJSON), `"ParentChapter":null`)
+}
+
+func TestParentChapterValidation(t *testing.T) {
+	db := testdb.NewDB()
+	defer func() { _ = db.Close() }()
+
+	ids := insertChapters(db, []ChapterWithToken{{Name: "Main"}, {Name: "Other"}})
+	mainID, otherID := ids[0], ids[1]
+	branchID := insertChapters(db, []ChapterWithToken{{Name: "Branch", ParentChapterID: &mainID}})[0]
+	missingID := 999999
+
+	_, err := InsertChapter(db, ChapterWithToken{Name: "New", ParentChapterID: &branchID})
+	require.ErrorContains(t, err, "cannot be a branch")
+	_, err = InsertChapter(db, ChapterWithToken{Name: "New", ParentChapterID: &missingID})
+	require.ErrorContains(t, err, "does not exist")
+
+	setParent := func(chapterID int, parentID *int) error {
+		chapter, err := GetAdminChapterById(db, chapterID)
+		require.NoError(t, err)
+		chapter.ParentChapterID = parentID
+		_, err = UpdateChapter(db, chapter)
+		return err
+	}
+	require.ErrorContains(t, setParent(otherID, &mainID), "can't be changed")
+	require.ErrorContains(t, setParent(branchID, &otherID), "can't be changed")
+	require.ErrorContains(t, setParent(branchID, nil), "can't be changed")
+	require.NoError(t, setParent(branchID, &mainID))
+	require.NoError(t, setParent(otherID, nil))
+	branch, err := GetAdminChapterById(db, branchID)
+	require.NoError(t, err)
+	require.Equal(t, &mainID, branch.ParentChapterID)
+
+	require.ErrorContains(t, DeleteChapter(db, mainID), "has branches")
+	require.NoError(t, DeleteChapter(db, branchID))
+	require.NoError(t, DeleteChapter(db, mainID))
+}

@@ -1,5 +1,6 @@
 'use client'
 
+import { useQuery } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { DatePicker } from '@/components/ui/date-picker'
+import { apiClient, CHAPTER_ADMIN_QUERY_KEY } from '@/lib/api'
 import { COUNTRIES } from './countries'
 import { REGIONS } from './chapter-utils'
 import type { ChapterFormApi } from './useChapterForm'
@@ -33,6 +35,57 @@ const Section = ({
 const FieldError = ({ message }: { message: string | undefined }) => {
   if (!message) return null
   return <p className="text-sm text-destructive">{message}</p>
+}
+
+// Radix Select doesn't allow an empty string as an item value.
+const NO_PARENT = 'none'
+
+const ParentChapterField = ({
+  form,
+  isEditing,
+}: {
+  form: ChapterFormApi
+  isEditing: boolean
+}) => {
+  const { data: chapters = [] } = useQuery({
+    queryKey: CHAPTER_ADMIN_QUERY_KEY,
+    queryFn: ({ signal }) => apiClient.getChapterAdminList(signal),
+  })
+  return (
+    <form.Field name="parentChapterId">
+      {(field) => (
+        <div className="space-y-1">
+          <Label htmlFor="chapter-parent">Parent chapter</Label>
+          <Select
+            value={field.state.value?.toString() ?? NO_PARENT}
+            onValueChange={(value) =>
+              field.handleChange(value === NO_PARENT ? null : Number(value))
+            }
+            // Only editable on creation, so that the tech team can review later
+            // changes and plan a migration of activists if needed.
+            disabled={isEditing}
+          >
+            <SelectTrigger id="chapter-parent">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_PARENT}>None</SelectItem>
+              {chapters.map((c) => (
+                <SelectItem key={c.ChapterID} value={c.ChapterID.toString()}>
+                  {c.Name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {isEditing
+              ? "Parent chapter can't be changed after creation. Contact the tech team if it needs to change."
+              : 'Set this if the chapter is a branch. Its signups are added to the parent chapter in the ADB.'}
+          </p>
+        </div>
+      )}
+    </form.Field>
+  )
 }
 
 export const BasicInfoSection = ({
@@ -80,6 +133,8 @@ export const BasicInfoSection = ({
           </div>
         )}
       </form.Field>
+
+      <ParentChapterField form={form} isEditing={isEditing} />
 
       <form.Field name="notes">
         {(field) => (
