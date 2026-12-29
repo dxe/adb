@@ -123,7 +123,7 @@ INSERT INTO users_roles (user_id, role)
 SELECT id, '`+shared.RoleAdmin+`' FROM adb_users WHERE id IN(`+shared.SFBayChapterIdDevTestStr+`, 2, 3, 4, 5, 6);
 
 INSERT INTO chapters (facebook_page_id, name, slug, flag, fb_url, twitter_url, insta_url, email, region, lat, lng, token, organizers) VALUES
-(1, '`+shared.SFBayChapterName+`', 'sf-bay-area', '🇺🇸', 'facebook.com/a', 'twitter.com/a', 'instagram.com/a', 'a@dxe.io', 'North America', '1.000', '2.000', 'xyz', "[]"),
+(1, '`+shared.SFBayChapterName+`', 'sf-bay', '🇺🇸', 'facebook.com/a', 'twitter.com/a', 'instagram.com/a', 'a@dxe.io', 'North America', '1.000', '2.000', 'xyz', "[]"),
 (2, 'Chapter B', 'chapter-b', '🇺🇸', 'facebook.com/b', 'twitter.com/b', 'instagram.com/b', 'b@dxe.io', 'North America', '3.000', '2.000', '', "[]"),
 (3, 'Chapter C', 'chapter-c', '🇺🇸', 'facebook.com/c', 'twitter.com/c', 'instagram.com/c', 'c@dxe.io', 'North America', '7.000', '1.000', '', "[]");
 `, buildEventsSQL(), devEmail)

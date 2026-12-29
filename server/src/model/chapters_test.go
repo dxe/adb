@@ -257,21 +257,21 @@ func TestSlugValidation(t *testing.T) {
 	require.ErrorContains(t, err, "can't be changed")
 }
 
-func TestMailingListIsActiveValidation(t *testing.T) {
+func TestMailingListIsRegularlyUsedValidation(t *testing.T) {
 	db := testdb.NewDB()
 	defer func() { _ = db.Close() }()
 
-	_, err := InsertChapter(db, ChapterWithToken{Name: "Foo", Slug: "foo", MailingListIsActive: true})
-	require.ErrorContains(t, err, "can't be active")
+	_, err := InsertChapter(db, ChapterWithToken{Name: "Foo", Slug: "foo", MailingListIsRegularlyUsed: true})
+	require.ErrorContains(t, err, "can't be regularly used")
 
 	id := insertChapters(db, []ChapterWithToken{{Name: "Foo", Slug: "foo"}})[0]
 	chapter, err := GetAdminChapterById(db, id)
 	require.NoError(t, err)
-	require.False(t, chapter.MailingListIsActive)
+	require.False(t, chapter.MailingListIsRegularlyUsed)
 
-	chapter.MailingListIsActive = true
+	chapter.MailingListIsRegularlyUsed = true
 	_, err = UpdateChapter(db, chapter)
-	require.ErrorContains(t, err, "can't be active")
+	require.ErrorContains(t, err, "can't be regularly used")
 
 	_, err = db.Exec(`UPDATE chapters SET ml_type = 'Sendy' WHERE chapter_id = ?`, id)
 	require.NoError(t, err)
@@ -279,5 +279,5 @@ func TestMailingListIsActiveValidation(t *testing.T) {
 	require.NoError(t, err)
 	chapter, err = GetAdminChapterById(db, id)
 	require.NoError(t, err)
-	require.True(t, chapter.MailingListIsActive)
+	require.True(t, chapter.MailingListIsRegularlyUsed)
 }

@@ -102,7 +102,7 @@ type ChapterWithToken struct {
 	// Identifies the chapter in website URLs. Only selected for the admin page.
 	Slug string `db:"slug" json:",omitempty"`
 	// Whether organizers regularly send emails to the mailing list. Only selected for the admin page.
-	MailingListIsActive bool `db:"ml_is_active" json:",omitempty"`
+	MailingListIsRegularlyUsed bool `db:"ml_is_regularly_used" json:",omitempty"`
 }
 
 type Organizer struct {
@@ -180,7 +180,7 @@ func GetAllChapters(db *sqlx.DB) ([]ChapterWithToken, error) {
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
-		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id, slug, ml_is_active
+		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id, slug, ml_type, ml_is_regularly_used
 
 		FROM chapters
 		ORDER BY name`
@@ -211,7 +211,7 @@ func GetAdminChapterById(db *sqlx.DB, id int) (ChapterWithToken, error) {
 		  AND fb_events.start_time < NOW()
 		), "") AS last_fb_event,
 
-		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id, slug, ml_is_active
+		mentor, country, notes, last_contact, last_action, organizers, last_checkin_email_sent, IFNULL(email_token,"") as email_token, parent_chapter_id, slug, ml_type, ml_is_regularly_used
 
 		FROM chapters
 		WHERE chapter_id = ?`
@@ -301,21 +301,21 @@ func checkSlugUnchanged(db *sqlx.DB, chapter ChapterWithToken) error {
 	return nil
 }
 
-var errActiveWithoutMailingList = errors.New("the mailing list can't be active because the chapter doesn't have one")
+var errRegularlyUsedWithoutMailingList = errors.New("the mailing list can't be regularly used because the chapter doesn't have one")
 
-// validateMailingListIsActive checks that an existing chapter has a mailing list if it's being marked active.
-func validateMailingListIsActive(db *sqlx.DB, chapter ChapterWithToken) error {
-	if !chapter.MailingListIsActive {
+// validateMailingListIsRegularlyUsed checks that an existing chapter has a mailing list if it's being marked as regularly used.
+func validateMailingListIsRegularlyUsed(db *sqlx.DB, chapter ChapterWithToken) error {
+	if !chapter.MailingListIsRegularlyUsed {
 		return nil
 	}
-	// The type is read from the database because the admin page doesn't include it.
+	// The type is read from the database because it can't be changed on the admin page.
 	var mailingListType string
 	err := db.Get(&mailingListType, `SELECT ml_type FROM chapters WHERE chapter_id = ?`, chapter.ChapterID)
 	if err != nil {
 		return fmt.Errorf("failed to get mailing list type of chapter %d: %w", chapter.ChapterID, err)
 	}
 	if mailingListType == "" {
-		return errActiveWithoutMailingList
+		return errRegularlyUsedWithoutMailingList
 	}
 	return nil
 }
@@ -337,7 +337,7 @@ func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 	if err := checkSlugUnchanged(db, chapter); err != nil {
 		return 0, err
 	}
-	if err := validateMailingListIsActive(db, chapter); err != nil {
+	if err := validateMailingListIsRegularlyUsed(db, chapter); err != nil {
 		return 0, err
 	}
 
@@ -358,7 +358,7 @@ func UpdateChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 		last_action = :last_action,
 		organizers = :organizers,
 		email_token = :email_token,
-		ml_is_active = :ml_is_active,
+		ml_is_regularly_used = :ml_is_regularly_used,
 		last_checkin_email_sent = :last_checkin_email_sent
 		WHERE chapter_id = :chapter_id`, chapter)
 	if err != nil {
@@ -407,8 +407,8 @@ func InsertChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 		return 0, err
 	}
 	// New chapters never have a mailing list; it's set up later with the CLI.
-	if chapter.MailingListIsActive {
-		return 0, errActiveWithoutMailingList
+	if chapter.MailingListIsRegularlyUsed {
+		return 0, errRegularlyUsedWithoutMailingList
 	}
 
 	res, err := db.NamedExec(`INSERT INTO chapters ( name, flag, fb_url, insta_url, twitter_url, email, region, lat, lng, mentor, country, notes, last_contact, last_action, organizers, email_token, parent_chapter_id, slug )
