@@ -161,6 +161,7 @@ export const BasicInfoSection = ({
               placeholder="chapter-name"
               maxLength={100}
             />
+            <FieldError message={field.state.meta.errors[0]?.message} />
           </div>
         )}
       </form.Field>

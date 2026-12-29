@@ -42,6 +42,7 @@ export const chapterFormSchema = z.object({
 // Stricter checks that only apply at submit time.
 export const chapterFormSubmitSchema = chapterFormSchema.extend({
   name: z.string().trim().min(1, 'Chapter name is required').max(100),
+  slug: z.string().trim().min(1, 'URL slug is required'),
   region: z.string().min(1, 'Region is required'),
   country: z.string().min(1, 'Country is required'),
   lat: z
