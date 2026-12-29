@@ -24,6 +24,8 @@ func init() {
 	chapterCmd.AddCommand(chapterSetEventbriteCmd)
 	chapterCmd.AddCommand(chapterGetMailingListCmd)
 	chapterCmd.AddCommand(chapterSetMailingListCmd)
+	chapterCmd.AddCommand(chapterGetMailingListRegularlyUsedCmd)
+	chapterCmd.AddCommand(chapterSetMailingListRegularlyUsedCmd)
 	chapterCmd.AddCommand(chapterGetMailingListRadiusCmd)
 	chapterCmd.AddCommand(chapterSetMailingListRadiusCmd)
 }
@@ -323,9 +325,106 @@ var chapterSetMailingListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		ok, err := confirmChanges(chapterID, name, [][2]string{
+		changes := [][2]string{
 			{"ml_type", mlType},
 			{"ml_id", mlID},
+		}
+		// Only a chapter with a mailing list can have a regularly used one.
+		if mlType == "" {
+			var isRegularlyUsed bool
+			if err := conn.Get(&isRegularlyUsed, `SELECT ml_is_regularly_used FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
+				return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
+			}
+			if isRegularlyUsed {
+				fmt.Println("Warning: this chapter's mailing list is marked as regularly used. Removing the list will also mark it as not regularly used.")
+				changes = append(changes, [2]string{"ml_is_regularly_used", "false"})
+			}
+		}
+		ok, err := confirmChanges(chapterID, name, changes)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			fmt.Println("Cancelled.")
+			return nil
+		}
+
+		if _, err := conn.Exec(
+			`UPDATE chapters SET ml_type = ?, ml_id = ?, ml_is_regularly_used = ml_is_regularly_used AND ? WHERE chapter_id = ?`,
+			mlType, mlID, mlType != "", chapterID,
+		); err != nil {
+			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
+		}
+		fmt.Printf("chapter %d updated: ml_type=%s ml_id=%s\n", chapterID, mlType, mlID)
+		return nil
+	},
+}
+
+var chapterGetMailingListRegularlyUsedCmd = &cobra.Command{
+	Use:   "get-mailing-list-regularly-used <chapter_id>",
+	Short: "Print whether a chapter's mailing list is regularly used",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		chapterID, err := parseChapterID(args[0])
+		if err != nil {
+			return err
+		}
+		conn, err := db.Connect()
+		if err != nil {
+			return fmt.Errorf("failed to connect to database: %w", err)
+		}
+		defer func() { _ = conn.Close() }()
+
+		var isRegularlyUsed bool
+		if err := conn.Get(&isRegularlyUsed, `SELECT ml_is_regularly_used FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
+			return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
+		}
+		fmt.Printf("ml_is_regularly_used=%t\n", isRegularlyUsed)
+		return nil
+	},
+}
+
+var chapterSetMailingListRegularlyUsedCmd = &cobra.Command{
+	Use:   "set-mailing-list-regularly-used <chapter_id>",
+	Short: "Set whether a chapter's mailing list is regularly used",
+	Long:  "Set whether a chapter's mailing list is regularly used, meaning that organizers consistently send emails to it.",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		chapterID, err := parseChapterID(args[0])
+		if err != nil {
+			return err
+		}
+
+		isRegularlyUsedStr, err := promptField("Mailing list is regularly used (true, false): ")
+		if err != nil {
+			return err
+		}
+		if !slices.Contains([]string{"true", "false"}, isRegularlyUsedStr) {
+			return fmt.Errorf("invalid value %q: must be true or false", isRegularlyUsedStr)
+		}
+		isRegularlyUsed := isRegularlyUsedStr == "true"
+
+		conn, err := db.Connect()
+		if err != nil {
+			return fmt.Errorf("failed to connect to database: %w", err)
+		}
+		defer func() { _ = conn.Close() }()
+
+		name, err := chapterName(conn, chapterID)
+		if err != nil {
+			return err
+		}
+		if isRegularlyUsed {
+			var mlType string
+			if err := conn.Get(&mlType, `SELECT ml_type FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
+				return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
+			}
+			if mlType == "" {
+				return fmt.Errorf("the mailing list can't be regularly used because chapter %d doesn't have one; set it with set-mailing-list first", chapterID)
+			}
+		}
+		ok, err := confirmChanges(chapterID, name, [][2]string{
+			{"ml_is_regularly_used", isRegularlyUsedStr},
 		})
 		if err != nil {
 			return err
@@ -336,12 +435,12 @@ var chapterSetMailingListCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE chapters SET ml_type = ?, ml_id = ? WHERE chapter_id = ?`,
-			mlType, mlID, chapterID,
+			`UPDATE chapters SET ml_is_regularly_used = ? WHERE chapter_id = ?`,
+			isRegularlyUsed, chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
 		}
-		fmt.Printf("chapter %d updated: ml_type=%s ml_id=%s\n", chapterID, mlType, mlID)
+		fmt.Printf("chapter %d updated: ml_is_regularly_used=%t\n", chapterID, isRegularlyUsed)
 		return nil
 	},
 }
