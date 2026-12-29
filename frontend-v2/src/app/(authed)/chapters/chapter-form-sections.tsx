@@ -48,7 +48,8 @@ const LabelWithHelp = ({
   label: string
   help: string
 }) => (
-  <div className="flex items-center gap-1.5">
+  // The height of a line with a plain Label, so that fields in a row line up.
+  <div className="flex h-6 items-center gap-1.5">
     <Label htmlFor={htmlFor}>{label}</Label>
     <FieldDescriptionPopover label={label} description={help} />
   </div>
