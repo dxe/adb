@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -14,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { DatePicker } from '@/components/ui/date-picker'
+import { FieldDescriptionPopover } from '@/components/field-description-popover'
 import { apiClient, CHAPTER_ADMIN_QUERY_KEY } from '@/lib/api'
 import { COUNTRIES } from './countries'
 import { REGIONS } from './chapter-utils'
@@ -37,6 +39,22 @@ const FieldError = ({ message }: { message: string | undefined }) => {
   return <p className="text-sm text-destructive">{message}</p>
 }
 
+const LabelWithHelp = ({
+  htmlFor,
+  label,
+  help,
+}: {
+  htmlFor: string
+  label: string
+  help: string
+}) => (
+  // The height of a line with a plain Label, so that fields in a row line up.
+  <div className="flex h-6 items-center gap-1.5">
+    <Label htmlFor={htmlFor}>{label}</Label>
+    <FieldDescriptionPopover label={label} description={help} />
+  </div>
+)
+
 // Radix Select doesn't allow an empty string as an item value.
 const NO_PARENT = 'none'
 
@@ -55,7 +73,15 @@ const ParentChapterField = ({
     <form.Field name="parentChapterId">
       {(field) => (
         <div className="space-y-1">
-          <Label htmlFor="chapter-parent">Parent chapter</Label>
+          <LabelWithHelp
+            htmlFor="chapter-parent"
+            label="Parent chapter"
+            help={
+              isEditing
+                ? "Parent chapter can't be changed after creation. Contact the tech team if it needs to change."
+                : 'Set this if the chapter is a branch. Its signups are added to the parent chapter in the ADB.'
+            }
+          />
           <Select
             value={field.state.value?.toString() ?? NO_PARENT}
             onValueChange={(value) =>
@@ -77,11 +103,6 @@ const ParentChapterField = ({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">
-            {isEditing
-              ? "Parent chapter can't be changed after creation. Contact the tech team if it needs to change."
-              : 'Set this if the chapter is a branch. Its signups are added to the parent chapter in the ADB.'}
-          </p>
         </div>
       )}
     </form.Field>
@@ -119,6 +140,32 @@ export const BasicInfoSection = ({
         )}
       </form.Field>
 
+      <form.Field name="slug">
+        {(field) => (
+          <div className="space-y-1">
+            <LabelWithHelp
+              htmlFor="chapter-slug"
+              label="URL slug"
+              help={`Identifies the chapter in website links. ${
+                isEditing
+                  ? "Can't be changed after creation."
+                  : "Use lowercase letters, numbers and dashes. It can't be changed later."
+              }`}
+            />
+            <Input
+              id="chapter-slug"
+              value={field.state.value}
+              onChange={(e) => field.handleChange(e.target.value)}
+              onBlur={field.handleBlur}
+              disabled={isEditing}
+              placeholder="chapter-name"
+              maxLength={100}
+            />
+            <FieldError message={field.state.meta.errors[0]?.message} />
+          </div>
+        )}
+      </form.Field>
+
       <form.Field name="mentor">
         {(field) => (
           <div className="space-y-1">
@@ -146,6 +193,51 @@ export const BasicInfoSection = ({
               onChange={(e) => field.handleChange(e.target.value)}
               onBlur={field.handleBlur}
               maxLength={512}
+            />
+          </div>
+        )}
+      </form.Field>
+    </div>
+  </Section>
+)
+
+export const MailingListSection = ({
+  form,
+  mailingListType,
+}: {
+  form: ChapterFormApi
+  mailingListType: string | undefined
+}) => (
+  <Section title="Mailing List">
+    <div className="grid gap-4 md:grid-cols-2">
+      <div className="space-y-1">
+        <LabelWithHelp
+          htmlFor="chapter-ml-type"
+          label="Mailing list type"
+          help="Contact the tech team if it needs to change."
+        />
+        <Input
+          id="chapter-ml-type"
+          value={mailingListType || 'None'}
+          disabled
+        />
+      </div>
+
+      <form.Field name="mailingListIsRegularlyUsed">
+        {(field) => (
+          // Lines up with the input next to it.
+          <div className="flex h-9 items-center gap-2 self-end">
+            <Checkbox
+              id="chapter-ml-is-regularly-used"
+              checked={field.state.value}
+              onCheckedChange={(checked) =>
+                field.handleChange(Boolean(checked))
+              }
+            />
+            <LabelWithHelp
+              htmlFor="chapter-ml-is-regularly-used"
+              label="Mailing list is regularly used"
+              help="Check this if organizers regularly send emails to the chapter's mailing list."
             />
           </div>
         )}

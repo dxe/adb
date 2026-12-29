@@ -11,6 +11,7 @@ import {
   BasicInfoSection,
   DatesSection,
   LocationSection,
+  MailingListSection,
   OrganizersSection,
   SocialLinksSection,
 } from './chapter-form-sections'
@@ -68,6 +69,13 @@ function ChapterFormInner({
         </div>
 
         <BasicInfoSection form={form} isEditing={isEditing} />
+        {/* New chapters don't have a mailing list yet. */}
+        {isEditing && (
+          <MailingListSection
+            form={form}
+            mailingListType={chapter?.MailingListType}
+          />
+        )}
         <LocationSection form={form} />
         <SocialLinksSection form={form} />
         <DatesSection form={form} />

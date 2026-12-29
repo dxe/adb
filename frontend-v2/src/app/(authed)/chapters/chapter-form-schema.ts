@@ -17,7 +17,9 @@ export const organizerFormSchema = z.object({
 
 export const chapterFormSchema = z.object({
   name: z.string().trim().max(100),
+  slug: z.string().trim(),
   parentChapterId: z.number().nullable(),
+  mailingListIsRegularlyUsed: z.boolean(),
   mentor: z.string().trim().max(100),
   notes: z.string().trim().max(512),
   region: z.string(),
@@ -40,6 +42,7 @@ export const chapterFormSchema = z.object({
 // Stricter checks that only apply at submit time.
 export const chapterFormSubmitSchema = chapterFormSchema.extend({
   name: z.string().trim().min(1, 'Chapter name is required').max(100),
+  slug: z.string().trim().min(1, 'URL slug is required'),
   region: z.string().min(1, 'Region is required'),
   country: z.string().min(1, 'Country is required'),
   lat: z
@@ -60,7 +63,9 @@ export function toInitialValues(
 ): ChapterFormValues {
   return {
     name: chapter?.Name ?? '',
+    slug: chapter?.Slug ?? '',
     parentChapterId: chapter?.ParentChapterID ?? null,
+    mailingListIsRegularlyUsed: chapter?.MailingListIsRegularlyUsed ?? false,
     mentor: chapter?.Mentor ?? '',
     notes: chapter?.Notes ?? '',
     region: chapter?.Region ?? '',
@@ -90,7 +95,9 @@ export function buildChapterPayload(
     ...chapter,
     Name: values.name,
     Flag: COUNTRIES.find((c) => c.code === values.country)?.flag ?? '',
+    Slug: values.slug,
     ParentChapterID: values.parentChapterId,
+    MailingListIsRegularlyUsed: values.mailingListIsRegularlyUsed,
     Mentor: values.mentor,
     Notes: values.notes,
     Region: values.region,
