@@ -42,6 +42,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
+          # We commit through the API, so git itself doesn't need the token.
+          persist-credentials: false
       - name: Set up Node.js and pnpm (versions from mise.toml)
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
@@ -49,21 +51,29 @@ jobs:
       - name: Refresh lockfile within declared ranges
         working-directory: frontend-v2
         run: pnpm update -r --lockfile-only --no-save
+      # Commit through the API rather than `git push` so that GitHub signs the
+      # commit. It only does so for the token's own identity, so don't set a
+      # custom author or committer.
       - name: Commit and push
         id: push
         env:
+          GH_TOKEN: ${{ github.token }}
+          LOCKFILE: frontend-v2/pnpm-lock.yaml
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if git diff --quiet -- frontend-v2/pnpm-lock.yaml; then
+          if git diff --quiet -- "$LOCKFILE"; then
             echo "Lockfile already up to date."
             echo "pushed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add frontend-v2/pnpm-lock.yaml
-          git commit -q -m "build(deps): refresh frontend-v2 lockfile within declared ranges"
-          git push origin "HEAD:$HEAD_REF"
+          # `sha` is the blob being replaced; GitHub rejects the commit if the
+          # lockfile on the branch has changed since checkout.
+          base64 -w0 "$LOCKFILE" | gh api --silent --method PUT \
+            "repos/$GITHUB_REPOSITORY/contents/$LOCKFILE" \
+            -f message="build(deps): refresh frontend-v2 lockfile within declared ranges" \
+            -f branch="$HEAD_REF" \
+            -f sha="$(git rev-parse "HEAD:$LOCKFILE")" \
+            -F content=@-
           echo "pushed=true" >> "$GITHUB_OUTPUT"
       # Pushes made with GITHUB_TOKEN don't trigger `pull_request` runs, so the
       # new head commit would have no checks. workflow_dispatch is exempt from
