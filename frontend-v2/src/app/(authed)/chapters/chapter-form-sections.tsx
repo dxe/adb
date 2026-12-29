@@ -112,11 +112,9 @@ const ParentChapterField = ({
 export const BasicInfoSection = ({
   form,
   isEditing,
-  mailingListType,
 }: {
   form: ChapterFormApi
   isEditing: boolean
-  mailingListType: string | undefined
 }) => (
   <Section title="Basic Info">
     <div className="grid gap-4 md:grid-cols-2">
@@ -184,42 +182,6 @@ export const BasicInfoSection = ({
 
       <ParentChapterField form={form} isEditing={isEditing} />
 
-      {/* New chapters don't have a mailing list yet. */}
-      {isEditing && (
-        <div className="space-y-1">
-          <LabelWithHelp
-            htmlFor="chapter-ml-type"
-            label="Mailing list type"
-            help="Contact the tech team if it needs to change."
-          />
-          <Input
-            id="chapter-ml-type"
-            value={mailingListType || 'None'}
-            disabled
-          />
-        </div>
-      )}
-      {isEditing && (
-        <form.Field name="mailingListIsRegularlyUsed">
-          {(field) => (
-            <div className="flex items-center gap-2 md:col-span-2">
-              <Checkbox
-                id="chapter-ml-is-regularly-used"
-                checked={field.state.value}
-                onCheckedChange={(checked) =>
-                  field.handleChange(Boolean(checked))
-                }
-              />
-              <LabelWithHelp
-                htmlFor="chapter-ml-is-regularly-used"
-                label="Mailing list is regularly used"
-                help="Check this if organizers regularly send emails to the chapter's mailing list."
-              />
-            </div>
-          )}
-        </form.Field>
-      )}
-
       <form.Field name="notes">
         {(field) => (
           <div className="space-y-1 md:col-span-2">
@@ -230,6 +192,51 @@ export const BasicInfoSection = ({
               onChange={(e) => field.handleChange(e.target.value)}
               onBlur={field.handleBlur}
               maxLength={512}
+            />
+          </div>
+        )}
+      </form.Field>
+    </div>
+  </Section>
+)
+
+export const MailingListSection = ({
+  form,
+  mailingListType,
+}: {
+  form: ChapterFormApi
+  mailingListType: string | undefined
+}) => (
+  <Section title="Mailing List">
+    <div className="grid gap-4 md:grid-cols-2">
+      <div className="space-y-1">
+        <LabelWithHelp
+          htmlFor="chapter-ml-type"
+          label="Mailing list type"
+          help="Contact the tech team if it needs to change."
+        />
+        <Input
+          id="chapter-ml-type"
+          value={mailingListType || 'None'}
+          disabled
+        />
+      </div>
+
+      <form.Field name="mailingListIsRegularlyUsed">
+        {(field) => (
+          // Lines up with the input next to it.
+          <div className="flex h-9 items-center gap-2 self-end">
+            <Checkbox
+              id="chapter-ml-is-regularly-used"
+              checked={field.state.value}
+              onCheckedChange={(checked) =>
+                field.handleChange(Boolean(checked))
+              }
+            />
+            <LabelWithHelp
+              htmlFor="chapter-ml-is-regularly-used"
+              label="Mailing list is regularly used"
+              help="Check this if organizers regularly send emails to the chapter's mailing list."
             />
           </div>
         )}
