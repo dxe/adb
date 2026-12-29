@@ -323,15 +323,10 @@ var chapterSetMailingListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		changes := [][2]string{
+		ok, err := confirmChanges(chapterID, name, [][2]string{
 			{"ml_type", mlType},
 			{"ml_id", mlID},
-		}
-		// Only a chapter with a mailing list can have an active one.
-		if mlType == "" {
-			changes = append(changes, [2]string{"ml_is_active", "0"})
-		}
-		ok, err := confirmChanges(chapterID, name, changes)
+		})
 		if err != nil {
 			return err
 		}
@@ -341,8 +336,8 @@ var chapterSetMailingListCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE chapters SET ml_type = ?, ml_id = ?, ml_is_active = ml_is_active AND ? WHERE chapter_id = ?`,
-			mlType, mlID, mlType != "", chapterID,
+			`UPDATE chapters SET ml_type = ?, ml_id = ? WHERE chapter_id = ?`,
+			mlType, mlID, chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
 		}
