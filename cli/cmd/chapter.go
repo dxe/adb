@@ -24,8 +24,8 @@ func init() {
 	chapterCmd.AddCommand(chapterSetEventbriteCmd)
 	chapterCmd.AddCommand(chapterGetMailingListCmd)
 	chapterCmd.AddCommand(chapterSetMailingListCmd)
-	chapterCmd.AddCommand(chapterGetMailingListActiveCmd)
-	chapterCmd.AddCommand(chapterSetMailingListActiveCmd)
+	chapterCmd.AddCommand(chapterGetMailingListRegularlyUsedCmd)
+	chapterCmd.AddCommand(chapterSetMailingListRegularlyUsedCmd)
 	chapterCmd.AddCommand(chapterGetMailingListRadiusCmd)
 	chapterCmd.AddCommand(chapterSetMailingListRadiusCmd)
 }
@@ -329,15 +329,15 @@ var chapterSetMailingListCmd = &cobra.Command{
 			{"ml_type", mlType},
 			{"ml_id", mlID},
 		}
-		// Only a chapter with a mailing list can have an active one.
+		// Only a chapter with a mailing list can have a regularly used one.
 		if mlType == "" {
-			var isActive bool
-			if err := conn.Get(&isActive, `SELECT ml_is_active FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
+			var isRegularlyUsed bool
+			if err := conn.Get(&isRegularlyUsed, `SELECT ml_is_regularly_used FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 				return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
 			}
-			if isActive {
-				fmt.Println("Warning: this chapter's mailing list is marked active. Removing the list will also mark it as not active.")
-				changes = append(changes, [2]string{"ml_is_active", "false"})
+			if isRegularlyUsed {
+				fmt.Println("Warning: this chapter's mailing list is marked as regularly used. Removing the list will also mark it as not regularly used.")
+				changes = append(changes, [2]string{"ml_is_regularly_used", "false"})
 			}
 		}
 		ok, err := confirmChanges(chapterID, name, changes)
@@ -350,7 +350,7 @@ var chapterSetMailingListCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE chapters SET ml_type = ?, ml_id = ?, ml_is_active = ml_is_active AND ? WHERE chapter_id = ?`,
+			`UPDATE chapters SET ml_type = ?, ml_id = ?, ml_is_regularly_used = ml_is_regularly_used AND ? WHERE chapter_id = ?`,
 			mlType, mlID, mlType != "", chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
@@ -360,9 +360,9 @@ var chapterSetMailingListCmd = &cobra.Command{
 	},
 }
 
-var chapterGetMailingListActiveCmd = &cobra.Command{
-	Use:   "get-mailing-list-active <chapter_id>",
-	Short: "Print whether a chapter's mailing list is active",
+var chapterGetMailingListRegularlyUsedCmd = &cobra.Command{
+	Use:   "get-mailing-list-regularly-used <chapter_id>",
+	Short: "Print whether a chapter's mailing list is regularly used",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		chapterID, err := parseChapterID(args[0])
@@ -375,19 +375,19 @@ var chapterGetMailingListActiveCmd = &cobra.Command{
 		}
 		defer func() { _ = conn.Close() }()
 
-		var isActive bool
-		if err := conn.Get(&isActive, `SELECT ml_is_active FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
+		var isRegularlyUsed bool
+		if err := conn.Get(&isRegularlyUsed, `SELECT ml_is_regularly_used FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 			return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
 		}
-		fmt.Printf("ml_is_active=%t\n", isActive)
+		fmt.Printf("ml_is_regularly_used=%t\n", isRegularlyUsed)
 		return nil
 	},
 }
 
-var chapterSetMailingListActiveCmd = &cobra.Command{
-	Use:   "set-mailing-list-active <chapter_id>",
-	Short: "Set whether a chapter's mailing list is active",
-	Long:  "Set whether a chapter's mailing list is active, meaning that organizers regularly send emails to it.",
+var chapterSetMailingListRegularlyUsedCmd = &cobra.Command{
+	Use:   "set-mailing-list-regularly-used <chapter_id>",
+	Short: "Set whether a chapter's mailing list is regularly used",
+	Long:  "Set whether a chapter's mailing list is regularly used, meaning that organizers consistently send emails to it.",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		chapterID, err := parseChapterID(args[0])
@@ -395,14 +395,14 @@ var chapterSetMailingListActiveCmd = &cobra.Command{
 			return err
 		}
 
-		isActiveStr, err := promptField("Mailing list is active (true, false): ")
+		isRegularlyUsedStr, err := promptField("Mailing list is regularly used (true, false): ")
 		if err != nil {
 			return err
 		}
-		if !slices.Contains([]string{"true", "false"}, isActiveStr) {
-			return fmt.Errorf("invalid value %q: must be true or false", isActiveStr)
+		if !slices.Contains([]string{"true", "false"}, isRegularlyUsedStr) {
+			return fmt.Errorf("invalid value %q: must be true or false", isRegularlyUsedStr)
 		}
-		isActive := isActiveStr == "true"
+		isRegularlyUsed := isRegularlyUsedStr == "true"
 
 		conn, err := db.Connect()
 		if err != nil {
@@ -414,17 +414,17 @@ var chapterSetMailingListActiveCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if isActive {
+		if isRegularlyUsed {
 			var mlType string
 			if err := conn.Get(&mlType, `SELECT ml_type FROM chapters WHERE chapter_id = ?`, chapterID); err != nil {
 				return fmt.Errorf("failed to query chapter %d: %w", chapterID, err)
 			}
 			if mlType == "" {
-				return fmt.Errorf("the mailing list can't be active because chapter %d doesn't have one; set it with set-mailing-list first", chapterID)
+				return fmt.Errorf("the mailing list can't be regularly used because chapter %d doesn't have one; set it with set-mailing-list first", chapterID)
 			}
 		}
 		ok, err := confirmChanges(chapterID, name, [][2]string{
-			{"ml_is_active", isActiveStr},
+			{"ml_is_regularly_used", isRegularlyUsedStr},
 		})
 		if err != nil {
 			return err
@@ -435,12 +435,12 @@ var chapterSetMailingListActiveCmd = &cobra.Command{
 		}
 
 		if _, err := conn.Exec(
-			`UPDATE chapters SET ml_is_active = ? WHERE chapter_id = ?`,
-			isActive, chapterID,
+			`UPDATE chapters SET ml_is_regularly_used = ? WHERE chapter_id = ?`,
+			isRegularlyUsed, chapterID,
 		); err != nil {
 			return fmt.Errorf("failed to update chapter %d: %w", chapterID, err)
 		}
-		fmt.Printf("chapter %d updated: ml_is_active=%t\n", chapterID, isActive)
+		fmt.Printf("chapter %d updated: ml_is_regularly_used=%t\n", chapterID, isRegularlyUsed)
 		return nil
 	},
 }
