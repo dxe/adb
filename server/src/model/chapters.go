@@ -24,6 +24,7 @@ type Chapter struct {
 	FacebookPageID int `db:"facebook_page_id"`
 
 	Name string `db:"name"`
+	Slug string `db:"slug"`
 	Flag string `db:"flag"`
 
 	FbURL      string `db:"fb_url"`
@@ -41,6 +42,8 @@ type Chapter struct {
 	MailingListType   string `db:"ml_type"`
 	MailingListRadius int    `db:"ml_radius"`
 	MailingListID     string `db:"ml_id"`
+	// Whether organizers regularly send emails to the mailing list.
+	MailingListIsRegularlyUsed bool `db:"ml_is_regularly_used"`
 
 	// Nil unless this chapter is a branch.
 	ParentChapter *ParentChapter `db:"parent_chapter"`
@@ -49,6 +52,7 @@ type Chapter struct {
 // ParentChapter identifies the main chapter of a branch.
 type ParentChapter struct {
 	ID   int
+	Slug string
 	Name string
 }
 
@@ -62,10 +66,16 @@ func (p *ParentChapter) Scan(value interface{}) error {
 
 // parentChapterColumn selects a ParentChapter, or NULL if the chapter isn't a branch.
 const parentChapterColumn = `(
-		SELECT JSON_OBJECT('ID', parent.chapter_id, 'Name', parent.name)
+		SELECT JSON_OBJECT('ID', parent.chapter_id, 'Slug', parent.slug, 'Name', parent.name)
 		FROM chapters parent
 		WHERE parent.chapter_id = chapters.parent_chapter_id
 	) AS parent_chapter`
+
+// publicChapterColumns selects the fields of Chapter that all public endpoints return.
+const publicChapterColumns = `chapter_id, facebook_page_id, name, slug, flag, fb_url, twitter_url, insta_url, email, region, country, lat, lng, ml_type, ml_is_regularly_used, ` + parentChapterColumn
+
+// mailingListColumns selects the other details needed to subscribe someone to a chapter's mailing list.
+const mailingListColumns = `ml_radius, ml_id`
 
 // ChapterWithToken is used for the internal Chapters page on ADB and for syncing with FB and Eventbrite. It holds tokens,
 // so it must not be used for the public API; use `Chapter` instead.
@@ -427,7 +437,7 @@ func InsertChapter(db *sqlx.DB, chapter ChapterWithToken) (int, error) {
 
 // returns all public chapter data for public API consumption
 func GetAllChapterInfo(db *sqlx.DB) ([]Chapter, error) {
-	query := `SELECT chapter_id, facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
+	query := `SELECT ` + publicChapterColumns + `
 		FROM chapters
 		ORDER BY name`
 	var chapters []Chapter
@@ -455,7 +465,7 @@ func CleanChapterData(db *sqlx.DB, body io.Reader) (ChapterWithToken, error) {
 }
 
 func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) ([]Chapter, error) {
-	query := `SELECT facebook_page_id, chapter_id, name, email, flag, fb_url, insta_url, twitter_url, region, country, ml_type, ml_radius, ml_id, ` + parentChapterColumn + `,
+	query := `SELECT ` + publicChapterColumns + `, ` + mailingListColumns + `,
 		(3959*acos(cos(radians(?))*cos(radians(lat))*cos(radians(lng)-radians(?))+sin(radians(?))*sin(radians(lat)))) AS distance
 		FROM chapters
 		WHERE region <> 'Online'
@@ -471,7 +481,7 @@ func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) 
 
 // returns chapters grouped by region
 func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]Chapter, error) {
-	query := `SELECT facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
+	query := `SELECT ` + publicChapterColumns + `
 		FROM chapters
 		ORDER BY name`
 	var chapters []Chapter
@@ -487,15 +497,27 @@ func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]Chapter, error) {
 	return regions, nil
 }
 
+// GetChapterById returns ErrNotFound if there's no such chapter.
 func GetChapterById(db *sqlx.DB, id int) (Chapter, error) {
-	query := `SELECT chapter_id, facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng, ml_type, ml_radius, ml_id, ` + parentChapterColumn + `
+	return getChapterWhere(db, "chapter_id = ?", id)
+}
+
+// GetChapterBySlug returns ErrNotFound if there's no such chapter.
+func GetChapterBySlug(db *sqlx.DB, slug string) (Chapter, error) {
+	return getChapterWhere(db, "slug = ?", slug)
+}
+
+func getChapterWhere(db *sqlx.DB, condition string, arg any) (Chapter, error) {
+	query := `SELECT ` + publicChapterColumns + `, ` + mailingListColumns + `
 		FROM chapters
-		WHERE chapter_id = ?
-		ORDER BY name`
+		WHERE ` + condition
 	var chapter Chapter
-	err := db.Get(&chapter, query, id)
+	err := db.Get(&chapter, query, arg)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Chapter{}, fmt.Errorf("chapter %v: %w", arg, ErrNotFound)
+	}
 	if err != nil {
-		return Chapter{}, fmt.Errorf("failed to select chapter: %v", err)
+		return Chapter{}, fmt.Errorf("failed to select chapter %v: %w", arg, err)
 	}
 	return chapter, nil
 }

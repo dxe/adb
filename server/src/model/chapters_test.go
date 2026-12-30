@@ -124,7 +124,7 @@ func TestParentChapterInPublicChapters(t *testing.T) {
 
 	mainID := insertChapters(db, []ChapterWithToken{{Name: "Main", Slug: "main", Lat: -50, Lng: -25}})[0]
 	branchID := insertChapters(db, []ChapterWithToken{{Name: "Branch", Slug: "branch", Lat: -50, Lng: -50, ParentChapterID: &mainID}})[0]
-	wantParent := &ParentChapter{ID: mainID, Name: "Main"}
+	wantParent := &ParentChapter{ID: mainID, Slug: "main", Name: "Main"}
 
 	branch, err := GetChapterById(db, branchID)
 	require.NoError(t, err)
@@ -234,4 +234,49 @@ func TestMailingListIsRegularlyUsedValidation(t *testing.T) {
 	chapter, err = GetAdminChapterById(db, id)
 	require.NoError(t, err)
 	require.True(t, chapter.MailingListIsRegularlyUsed)
+}
+
+func TestPublicChapterFields(t *testing.T) {
+	db := testdb.NewDB()
+	defer func() { _ = db.Close() }()
+
+	mainID := insertChapters(db, []ChapterWithToken{{Name: "Main", Slug: "main", Country: "US", Region: "Europe"}})[0]
+	insertChapters(db, []ChapterWithToken{{Name: "Branch", Slug: "branch", Country: "US", Region: "Europe", ParentChapterID: &mainID}})
+	_, err := db.Exec(`UPDATE chapters SET ml_type = 'Sendy', ml_is_regularly_used = 1 WHERE chapter_id = ?`, mainID)
+	require.NoError(t, err)
+
+	requireFields := func(main, branch Chapter) {
+		t.Helper()
+		require.Equal(t, mainID, main.ID)
+		require.Equal(t, "main", main.Slug)
+		require.Equal(t, "US", main.Country)
+		require.Equal(t, "Sendy", main.MailingListType)
+		require.True(t, main.MailingListIsRegularlyUsed)
+		require.Nil(t, main.ParentChapter)
+		require.Equal(t, "branch", branch.Slug)
+		require.Empty(t, branch.MailingListType)
+		require.False(t, branch.MailingListIsRegularlyUsed)
+		require.Equal(t, &ParentChapter{ID: mainID, Slug: "main", Name: "Main"}, branch.ParentChapter)
+	}
+
+	main, err := GetChapterBySlug(db, "main")
+	require.NoError(t, err)
+	branch, err := GetChapterBySlug(db, "branch")
+	require.NoError(t, err)
+	requireFields(main, branch)
+
+	all, err := GetAllChapterInfo(db)
+	require.NoError(t, err)
+	require.Len(t, all, 3) // Includes the SF Bay chapter that every test database has.
+	requireFields(all[1], all[0])
+
+	regions, err := GetAllChaptersByRegion(db)
+	require.NoError(t, err)
+	require.Len(t, regions["Europe"], 2)
+	requireFields(regions["Europe"][1], regions["Europe"][0])
+
+	_, err = GetChapterBySlug(db, "missing")
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = GetChapterById(db, 999999)
+	require.ErrorIs(t, err, ErrNotFound)
 }

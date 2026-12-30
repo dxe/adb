@@ -15,6 +15,7 @@ type ChapterJSON struct {
 	FacebookID int
 
 	Name string
+	Slug string // Identifies the chapter in website URLs.
 	Flag string
 
 	FbURL      string
@@ -26,6 +27,12 @@ type ChapterJSON struct {
 	Country string
 	Lat     float64
 	Lng     float64
+
+	HasMailingList bool
+	// Whether organizers regularly send emails to the mailing list.
+	MailingListIsRegularlyUsed bool
+
+	ParentChapter *ParentChapterJSON // Null unless this chapter is a branch.
 }
 
 // ChapterWithMailingListJSON includes the details the signup service needs to subscribe people to the mailing list.
@@ -37,13 +44,12 @@ type ChapterWithMailingListJSON struct {
 	MailingListType   string
 	MailingListRadius int
 	MailingListID     string
-
-	ParentChapter *ParentChapterJSON // Null unless this chapter is a branch.
 }
 
 // ParentChapterJSON identifies the main chapter of a branch.
 type ParentChapterJSON struct {
 	ID   int
+	Slug string
 	Name string
 }
 
@@ -55,6 +61,7 @@ type DeprecatedChapterJSON struct {
 	ChapterID int
 
 	Name string
+	Slug string // Identifies the chapter in website URLs.
 	Flag string
 
 	FbURL      string
@@ -72,6 +79,12 @@ type DeprecatedChapterJSON struct {
 	MailingListType   string
 	MailingListRadius int
 	MailingListID     string
+
+	HasMailingList bool
+	// Whether organizers regularly send emails to the mailing list.
+	MailingListIsRegularlyUsed bool
+
+	ParentChapter *ParentChapterJSON // Null unless this chapter is a branch.
 
 	// The fields below are always blank. They're kept in case a client expects the keys.
 	Token       string
@@ -98,6 +111,7 @@ func newChapterJSON(c model.Chapter) ChapterJSON {
 		FacebookID: c.FacebookPageID,
 
 		Name: c.Name,
+		Slug: c.Slug,
 		Flag: c.Flag,
 
 		FbURL:      c.FbURL,
@@ -109,6 +123,11 @@ func newChapterJSON(c model.Chapter) ChapterJSON {
 		Country: c.Country,
 		Lat:     c.Lat,
 		Lng:     c.Lng,
+
+		HasMailingList:             c.MailingListType != "",
+		MailingListIsRegularlyUsed: c.MailingListIsRegularlyUsed,
+
+		ParentChapter: newParentChapterJSON(c.ParentChapter),
 	}
 }
 
@@ -121,8 +140,6 @@ func NewChapterWithMailingListJSON(c model.Chapter) ChapterWithMailingListJSON {
 		MailingListType:   c.MailingListType,
 		MailingListRadius: c.MailingListRadius,
 		MailingListID:     c.MailingListID,
-
-		ParentChapter: newParentChapterJSON(c.ParentChapter),
 	}
 }
 
@@ -130,7 +147,7 @@ func newParentChapterJSON(p *model.ParentChapter) *ParentChapterJSON {
 	if p == nil {
 		return nil
 	}
-	return &ParentChapterJSON{ID: p.ID, Name: p.Name}
+	return &ParentChapterJSON{ID: p.ID, Slug: p.Slug, Name: p.Name}
 }
 
 func newDeprecatedChapterJSON(c model.Chapter) DeprecatedChapterJSON {
@@ -139,6 +156,7 @@ func newDeprecatedChapterJSON(c model.Chapter) DeprecatedChapterJSON {
 		ChapterID: c.ID,
 
 		Name: c.Name,
+		Slug: c.Slug,
 		Flag: c.Flag,
 
 		FbURL:      c.FbURL,
@@ -156,6 +174,11 @@ func newDeprecatedChapterJSON(c model.Chapter) DeprecatedChapterJSON {
 		MailingListType:   c.MailingListType,
 		MailingListRadius: c.MailingListRadius,
 		MailingListID:     c.MailingListID,
+
+		HasMailingList:             c.MailingListType != "",
+		MailingListIsRegularlyUsed: c.MailingListIsRegularlyUsed,
+
+		ParentChapter: newParentChapterJSON(c.ParentChapter),
 	}
 }
 
@@ -175,6 +198,10 @@ func NewDeprecatedRegionsJSON(chaptersByRegion map[string][]model.Chapter) map[s
 	regions := make(map[string][]DeprecatedChapterJSON, len(chaptersByRegion))
 	for region, chapters := range chaptersByRegion {
 		regions[region] = NewDeprecatedChaptersJSON(chapters)
+		for i := range regions[region] {
+			// Clients of this endpoint only need HasMailingList.
+			regions[region][i].MailingListType = ""
+		}
 	}
 	return regions
 }
