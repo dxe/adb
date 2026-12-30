@@ -250,11 +250,11 @@ func TestPublicChapterFields(t *testing.T) {
 		require.Equal(t, mainID, main.ID)
 		require.Equal(t, "main", main.Slug)
 		require.Equal(t, "US", main.Country)
-		require.True(t, main.HasMailingList)
+		require.Equal(t, "Sendy", main.MailingListType)
 		require.True(t, main.MailingListIsRegularlyUsed)
 		require.Nil(t, main.ParentChapter)
 		require.Equal(t, "branch", branch.Slug)
-		require.False(t, branch.HasMailingList)
+		require.Empty(t, branch.MailingListType)
 		require.False(t, branch.MailingListIsRegularlyUsed)
 		require.Equal(t, &ParentChapter{ID: mainID, Slug: "main", Name: "Main"}, branch.ParentChapter)
 	}

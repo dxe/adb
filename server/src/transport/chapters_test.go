@@ -16,24 +16,33 @@ func TestChapterJSONKeys(t *testing.T) {
 		return string(b)
 	}
 
-	main := model.Chapter{ID: 1, FacebookPageID: 999, Name: "Main", MailingListType: "Sendy", MailingListID: "abc",
-		Slug: "main", HasMailingList: true, MailingListIsRegularlyUsed: true}
+	main := model.Chapter{
+		ID:             1,
+		FacebookPageID: 999,
+
+		Name: "Main",
+		Slug: "main",
+
+		MailingListType:            "Sendy",
+		MailingListID:              "abc",
+		MailingListIsRegularlyUsed: true,
+	}
 	branch := model.Chapter{ID: 2, ParentChapter: &model.ParentChapter{ID: 1, Slug: "main", Name: "Main"}}
 
-	const publicFields = `"Slug":"main","HasMailingList":true,"MailingListIsRegularlyUsed":true,"ParentChapter":null`
+	const mailingListFields = `"HasMailingList":true,"MailingListIsRegularlyUsed":true,"ParentChapter":null`
 
 	list := toJSON(NewChaptersJSON([]model.Chapter{main}))
-	require.Contains(t, list, `"ID":1,"FacebookID":999,"Name":"Main",`)
-	require.Contains(t, list, publicFields)
+	require.Contains(t, list, `"ID":1,"FacebookID":999,"Name":"Main","Slug":"main",`)
+	require.Contains(t, list, mailingListFields)
 	require.NotContains(t, list, "MailingListID")
 
 	mainJSON := toJSON(NewChapterWithMailingListJSON(main))
 	require.Contains(t, mainJSON, `"ID":1,"FacebookID":999,`)
-	require.Contains(t, mainJSON, publicFields)
+	require.Contains(t, mainJSON, mailingListFields)
 	require.Contains(t, mainJSON, `"MailingListType":"Sendy","MailingListRadius":0,"MailingListID":"abc"`)
-	require.Contains(t, toJSON(NewChapterWithMailingListJSON(branch)), `"ParentChapter":{"ID":1,"Slug":"main","Name":"Main"}`)
+	require.Contains(t, toJSON(NewChapterWithMailingListJSON(branch)), `"HasMailingList":false,"MailingListIsRegularlyUsed":false,"ParentChapter":{"ID":1,"Slug":"main","Name":"Main"}`)
 
 	regions := toJSON(NewDeprecatedRegionsJSON(map[string][]model.Chapter{"Europe": {main}}))
-	require.Contains(t, regions, `{"Europe":[{"ID":999,"ChapterID":1,"Name":"Main",`)
-	require.Contains(t, regions, publicFields)
+	require.Contains(t, regions, `{"Europe":[{"ID":999,"ChapterID":1,"Name":"Main","Slug":"main",`)
+	require.Contains(t, regions, mailingListFields)
 }

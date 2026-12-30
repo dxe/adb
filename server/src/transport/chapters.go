@@ -6,35 +6,41 @@ import (
 	"github.com/dxe/adb/model"
 )
 
-// Response types for the public chapter endpoints. They're separate from the database models so that adding a column to
-// a model doesn't make it public.
+// Response types for the public chapter endpoints.
 
-// ChapterJSON is a chapter in the public API, which is polled by https://animalrightsmap.org.
+// ChapterJSON is a chapter's basic public information. Note that https://animalrightsmap.org polls /chapters, which
+// returns this.
 type ChapterJSON struct {
 	ID         int
 	FacebookID int
-	Name       string
-	Flag       string
+
+	Name string
+	Slug string // Identifies the chapter in website URLs.
+	Flag string
+
 	FbURL      string
 	TwitterURL string
 	InstaURL   string
 	Email      string
-	Region     string
-	Country    string
-	Lat        float64
-	Lng        float64
-	// Identifies the chapter in website URLs.
-	Slug           string
+
+	Region  string
+	Country string
+	Lat     float64
+	Lng     float64
+
 	HasMailingList bool
 	// Whether organizers regularly send emails to the mailing list.
 	MailingListIsRegularlyUsed bool
-	ParentChapter              *ParentChapterJSON // Null unless this chapter is a branch.
+
+	ParentChapter *ParentChapterJSON // Null unless this chapter is a branch.
 }
 
 // ChapterWithMailingListJSON includes the details the signup service needs to subscribe people to the mailing list.
 type ChapterWithMailingListJSON struct {
 	ChapterJSON
-	Distance          float32 // Only set when searching by location.
+
+	Distance float32 // Only set when searching by location.
+
 	MailingListType   string
 	MailingListRadius int
 	MailingListID     string
@@ -42,7 +48,7 @@ type ChapterWithMailingListJSON struct {
 
 // ParentChapterJSON identifies the main chapter of a branch.
 type ParentChapterJSON struct {
-	ID   int // Real chapter ID, also in DeprecatedChapterJSON.
+	ID   int
 	Slug string
 	Name string
 }
@@ -51,69 +57,86 @@ type ParentChapterJSON struct {
 //
 // Deprecated: use ChapterJSON, which has the real chapter ID in `ID`.
 type DeprecatedChapterJSON struct {
-	ID                int // Facebook page ID
-	ChapterID         int
-	Name              string
-	Flag              string
-	FbURL             string
-	TwitterURL        string
-	InstaURL          string
-	Email             string
-	Region            string
-	Lat               float64
-	Lng               float64
-	Distance          float32
+	ID        int // Facebook page ID
+	ChapterID int
+
+	Name string
+	Slug string // Identifies the chapter in website URLs.
+	Flag string
+
+	FbURL      string
+	TwitterURL string
+	InstaURL   string
+	Email      string
+
+	Region  string
+	Country string
+	Lat     float64
+	Lng     float64
+
+	Distance float32
+
 	MailingListType   string
 	MailingListRadius int
 	MailingListID     string
-	Country           string
-	// Identifies the chapter in website URLs.
-	Slug           string
+
 	HasMailingList bool
 	// Whether organizers regularly send emails to the mailing list.
 	MailingListIsRegularlyUsed bool
-	ParentChapter              *ParentChapterJSON // Null unless this chapter is a branch.
 
-	// Always blank. Kept in case a client expects the keys.
-	Token                string
-	LastFBSync           string
-	LastFBEvent          string
-	EventbriteID         string
-	EventbriteToken      string
-	Mentor               string
-	Notes                string
-	LastContact          string
-	LastAction           string
-	Organizers           []struct{}
+	ParentChapter *ParentChapterJSON // Null unless this chapter is a branch.
+
+	// The fields below are always blank. They're kept in case a client expects the keys.
+	Token       string
+	LastFBSync  string
+	LastFBEvent string
+
+	EventbriteID    string
+	EventbriteToken string
+
+	Mentor      string
+	Notes       string
+	LastContact string
+	LastAction  string
+
+	Organizers []struct{}
+
 	LastCheckinEmailSent sql.NullTime
 	EmailToken           string
 }
 
 func newChapterJSON(c model.Chapter) ChapterJSON {
 	return ChapterJSON{
-		ID:                         c.ID,
-		FacebookID:                 c.FacebookPageID,
-		Name:                       c.Name,
-		Flag:                       c.Flag,
-		FbURL:                      c.FbURL,
-		TwitterURL:                 c.TwitterURL,
-		InstaURL:                   c.InstaURL,
-		Email:                      c.Email,
-		Region:                     c.Region,
-		Country:                    c.Country,
-		Lat:                        c.Lat,
-		Lng:                        c.Lng,
-		Slug:                       c.Slug,
-		HasMailingList:             c.HasMailingList,
+		ID:         c.ID,
+		FacebookID: c.FacebookPageID,
+
+		Name: c.Name,
+		Slug: c.Slug,
+		Flag: c.Flag,
+
+		FbURL:      c.FbURL,
+		TwitterURL: c.TwitterURL,
+		InstaURL:   c.InstaURL,
+		Email:      c.Email,
+
+		Region:  c.Region,
+		Country: c.Country,
+		Lat:     c.Lat,
+		Lng:     c.Lng,
+
+		HasMailingList:             c.MailingListType != "",
 		MailingListIsRegularlyUsed: c.MailingListIsRegularlyUsed,
-		ParentChapter:              newParentChapterJSON(c.ParentChapter),
+
+		ParentChapter: newParentChapterJSON(c.ParentChapter),
 	}
 }
 
 func NewChapterWithMailingListJSON(c model.Chapter) ChapterWithMailingListJSON {
 	return ChapterWithMailingListJSON{
-		ChapterJSON:       newChapterJSON(c),
-		Distance:          c.Distance,
+		ChapterJSON: newChapterJSON(c),
+
+		Distance: c.Distance,
+
 		MailingListType:   c.MailingListType,
 		MailingListRadius: c.MailingListRadius,
 		MailingListID:     c.MailingListID,
@@ -129,26 +152,33 @@ func newParentChapterJSON(p *model.ParentChapter) *ParentChapterJSON {
 
 func newDeprecatedChapterJSON(c model.Chapter) DeprecatedChapterJSON {
 	return DeprecatedChapterJSON{
-		ID:                         c.FacebookPageID,
-		ChapterID:                  c.ID,
-		Name:                       c.Name,
-		Flag:                       c.Flag,
-		FbURL:                      c.FbURL,
-		TwitterURL:                 c.TwitterURL,
-		InstaURL:                   c.InstaURL,
-		Email:                      c.Email,
-		Region:                     c.Region,
-		Lat:                        c.Lat,
-		Lng:                        c.Lng,
-		Distance:                   c.Distance,
-		MailingListType:            c.MailingListType,
-		MailingListRadius:          c.MailingListRadius,
-		MailingListID:              c.MailingListID,
-		Country:                    c.Country,
-		Slug:                       c.Slug,
-		HasMailingList:             c.HasMailingList,
+		ID:        c.FacebookPageID,
+		ChapterID: c.ID,
+
+		Name: c.Name,
+		Slug: c.Slug,
+		Flag: c.Flag,
+
+		FbURL:      c.FbURL,
+		TwitterURL: c.TwitterURL,
+		InstaURL:   c.InstaURL,
+		Email:      c.Email,
+
+		Region:  c.Region,
+		Country: c.Country,
+		Lat:     c.Lat,
+		Lng:     c.Lng,
+
+		Distance: c.Distance,
+
+		MailingListType:   c.MailingListType,
+		MailingListRadius: c.MailingListRadius,
+		MailingListID:     c.MailingListID,
+
+		HasMailingList:             c.MailingListType != "",
 		MailingListIsRegularlyUsed: c.MailingListIsRegularlyUsed,
-		ParentChapter:              newParentChapterJSON(c.ParentChapter),
+
+		ParentChapter: newParentChapterJSON(c.ParentChapter),
 	}
 }
 

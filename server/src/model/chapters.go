@@ -20,26 +20,31 @@ import (
 // select only some of the fields. It's converted to a response type in the transport package before being sent to API
 // clients.
 type Chapter struct {
-	ID                int     `db:"chapter_id"`
-	FacebookPageID    int     `db:"facebook_page_id"`
-	Name              string  `db:"name"`
-	Flag              string  `db:"flag"`
-	FbURL             string  `db:"fb_url"`
-	TwitterURL        string  `db:"twitter_url"`
-	InstaURL          string  `db:"insta_url"`
-	Email             string  `db:"email"`
-	Region            string  `db:"region"`
-	Country           string  `db:"country"`
-	Lat               float64 `db:"lat"`
-	Lng               float64 `db:"lng"`
-	Slug              string  `db:"slug"`
-	Distance          float32 `db:"distance"`
-	MailingListType   string  `db:"ml_type"`
-	MailingListRadius int     `db:"ml_radius"`
-	MailingListID     string  `db:"ml_id"`
-	HasMailingList    bool    `db:"has_ml"`
+	ID             int `db:"chapter_id"`
+	FacebookPageID int `db:"facebook_page_id"`
+
+	Name string `db:"name"`
+	Slug string `db:"slug"`
+	Flag string `db:"flag"`
+
+	FbURL      string `db:"fb_url"`
+	TwitterURL string `db:"twitter_url"`
+	InstaURL   string `db:"insta_url"`
+	Email      string `db:"email"`
+
+	Region  string  `db:"region"`
+	Country string  `db:"country"`
+	Lat     float64 `db:"lat"`
+	Lng     float64 `db:"lng"`
+
+	Distance float32 `db:"distance"`
+
+	MailingListType   string `db:"ml_type"`
+	MailingListRadius int    `db:"ml_radius"`
+	MailingListID     string `db:"ml_id"`
 	// Whether organizers regularly send emails to the mailing list.
 	MailingListIsRegularlyUsed bool `db:"ml_is_regularly_used"`
+
 	// Nil unless this chapter is a branch.
 	ParentChapter *ParentChapter `db:"parent_chapter"`
 }
@@ -67,10 +72,10 @@ const parentChapterColumn = `(
 	) AS parent_chapter`
 
 // publicChapterColumns selects the fields of Chapter that all public endpoints return.
-const publicChapterColumns = `chapter_id, facebook_page_id, name, slug, flag, fb_url, twitter_url, insta_url, email, region, country, lat, lng, ml_type <> '' AS has_ml, ml_is_regularly_used, ` + parentChapterColumn
+const publicChapterColumns = `chapter_id, facebook_page_id, name, slug, flag, fb_url, twitter_url, insta_url, email, region, country, lat, lng, ml_type, ml_is_regularly_used, ` + parentChapterColumn
 
-// mailingListColumns selects the details needed to subscribe someone to a chapter's mailing list.
-const mailingListColumns = `ml_type, ml_radius, ml_id`
+// mailingListColumns selects the other details needed to subscribe someone to a chapter's mailing list.
+const mailingListColumns = `ml_radius, ml_id`
 
 // ChapterWithToken is used for the internal Chapters page on ADB and for syncing with FB and Eventbrite. It holds tokens,
 // so it must not be used for the public API; use `Chapter` instead.
