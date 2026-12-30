@@ -16,26 +16,22 @@ import (
 	"github.com/pkg/errors"
 )
 
-// TODO: consolidate these structs (will need to update some things in the database too)
-
-// used by public API, which is polled by https://animalrightsmap.org
+// Chapter is a chapter's public information, plus the mailing list details used by the signup service. Queries may
+// select only some of the fields. It's converted to a response type in the transport package before being sent to API
+// clients.
 type Chapter struct {
-	ID             int     `db:"chapter_id"`
-	FacebookPageID int     `db:"facebook_page_id" json:"FacebookID"`
-	Name           string  `db:"name"`
-	Flag           string  `db:"flag"`
-	FbURL          string  `db:"fb_url"`
-	TwitterURL     string  `db:"twitter_url"`
-	InstaURL       string  `db:"insta_url"`
-	Email          string  `db:"email"`
-	Region         string  `db:"region"`
-	Country        string  `db:"country"`
-	Lat            float64 `db:"lat"`
-	Lng            float64 `db:"lng"`
-}
-
-type ChapterWithMailingList struct {
-	Chapter
+	ID                int     `db:"chapter_id"`
+	FacebookPageID    int     `db:"facebook_page_id"`
+	Name              string  `db:"name"`
+	Flag              string  `db:"flag"`
+	FbURL             string  `db:"fb_url"`
+	TwitterURL        string  `db:"twitter_url"`
+	InstaURL          string  `db:"insta_url"`
+	Email             string  `db:"email"`
+	Region            string  `db:"region"`
+	Country           string  `db:"country"`
+	Lat               float64 `db:"lat"`
+	Lng               float64 `db:"lng"`
 	Distance          float32 `db:"distance"`
 	MailingListType   string  `db:"ml_type"`
 	MailingListRadius int     `db:"ml_radius"`
@@ -44,7 +40,7 @@ type ChapterWithMailingList struct {
 	ParentChapter *ParentChapter `db:"parent_chapter"`
 }
 
-// ParentChapter identifies the main chapter of a branch in public API responses.
+// ParentChapter identifies the main chapter of a branch.
 type ParentChapter struct {
 	ID   int
 	Name string
@@ -65,11 +61,10 @@ const parentChapterColumn = `(
 		WHERE parent.chapter_id = chapters.parent_chapter_id
 	) AS parent_chapter`
 
-// used for internal Chapters page on ADB, syncing with FB and Eventbrite, and for displaying events on the website
-//
-// Deprecated in public API; use `Chapter` instead, which uses the real chapter ID in the `ID` field.
+// ChapterWithToken is used for the internal Chapters page on ADB and for syncing with FB and Eventbrite. It holds tokens,
+// so it must not be used for the public API; use `Chapter` instead.
 type ChapterWithToken struct {
-	FacebookPageID       int          `db:"facebook_page_id" json:"ID"` // API clients expect the Facebook page ID in `ID`
+	FacebookPageID       int          `db:"facebook_page_id" json:"ID"`
 	ChapterID            int          `db:"chapter_id"`
 	Name                 string       `db:"name"`
 	Flag                 string       `db:"flag"`
@@ -453,65 +448,48 @@ func CleanChapterData(db *sqlx.DB, body io.Reader) (ChapterWithToken, error) {
 	return chapter, nil
 }
 
-func getFindNearestChaptersQuery(lat float64, lng float64, extraColumns string) string {
-	return `SELECT facebook_page_id, chapter_id, name, email, flag, fb_url, insta_url, twitter_url, region, country, ml_type, ml_radius, ml_id, (3959*acos(cos(radians(` + fmt.Sprintf("%f", lat) + `))*cos(radians(lat))*
-		cos(radians(lng)-radians(` + fmt.Sprintf("%f", lng) + `))+sin(radians(` + fmt.Sprintf("%f", lat) + `))* 
-		sin(radians(lat)))) AS distance` + extraColumns + `
+func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) ([]Chapter, error) {
+	query := `SELECT facebook_page_id, chapter_id, name, email, flag, fb_url, insta_url, twitter_url, region, country, ml_type, ml_radius, ml_id, ` + parentChapterColumn + `,
+		(3959*acos(cos(radians(?))*cos(radians(lat))*cos(radians(lng)-radians(?))+sin(radians(?))*sin(radians(lat)))) AS distance
 		FROM chapters
 		WHERE region <> 'Online'
 		ORDER BY distance
 		LIMIT 3`
-}
-
-// Deprecated. Use FindNearestChaptersSortedByDistance instead.
-func FindNearestChaptersSortedByDistanceDeprecated(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithToken, error) {
-	var chapters []ChapterWithToken // tokens aren't selected
-	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng, ""))
+	var chapters []Chapter
+	err := db.Select(&chapters, query, lat, lng, lat)
 	if err != nil {
-		// error
-		return nil, errors.Wrap(err, "failed to select chapters")
-	}
-	return chapters, nil
-}
-
-func FindNearestChaptersSortedByDistance(db *sqlx.DB, lat float64, lng float64) ([]ChapterWithMailingList, error) {
-	var chapters []ChapterWithMailingList
-	err := db.Select(&chapters, getFindNearestChaptersQuery(lat, lng, ", "+parentChapterColumn))
-	if err != nil {
-		// error
 		return nil, errors.Wrap(err, "failed to select chapters")
 	}
 	return chapters, nil
 }
 
 // returns chapters grouped by region
-// TODO: update this function (and the website) to handle data in the normal Chapter struct instead of w/ Token
-func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]ChapterWithToken, error) {
+func GetAllChaptersByRegion(db *sqlx.DB) (map[string][]Chapter, error) {
 	query := `SELECT facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng
 		FROM chapters
 		ORDER BY name`
-	var chapters []ChapterWithToken // tokens aren't selected
+	var chapters []Chapter
 	err := db.Select(&chapters, query)
 	if err != nil {
 		// error
 		return nil, errors.Wrap(err, "failed to select chapters")
 	}
-	regions := make(map[string][]ChapterWithToken)
+	regions := make(map[string][]Chapter)
 	for _, chapter := range chapters {
 		regions[chapter.Region] = append(regions[chapter.Region], chapter)
 	}
 	return regions, nil
 }
 
-func GetChapterById(db *sqlx.DB, id int) (ChapterWithMailingList, error) {
+func GetChapterById(db *sqlx.DB, id int) (Chapter, error) {
 	query := `SELECT chapter_id, facebook_page_id, name, flag, fb_url, twitter_url, insta_url, email, region, lat, lng, ml_type, ml_radius, ml_id, ` + parentChapterColumn + `
 		FROM chapters
 		WHERE chapter_id = ?
 		ORDER BY name`
-	var chapter ChapterWithMailingList
+	var chapter Chapter
 	err := db.Get(&chapter, query, id)
 	if err != nil {
-		return ChapterWithMailingList{}, fmt.Errorf("failed to select chapter: %v", err)
+		return Chapter{}, fmt.Errorf("failed to select chapter: %v", err)
 	}
 	return chapter, nil
 }

@@ -1849,13 +1849,13 @@ func (c MainController) FindNearestChaptersDeprecatedHandler(w http.ResponseWrit
 	}
 
 	// run query
-	chapters, err := model.FindNearestChaptersSortedByDistanceDeprecated(c.db, lat, lng)
+	chapters, err := model.FindNearestChaptersSortedByDistance(c.db, lat, lng)
 	if err != nil {
 		panic(err)
 	}
 
 	// return json
-	writeJSON(w, chapters)
+	writeJSON(w, transport.NewDeprecatedChaptersJSON(chapters))
 }
 
 func (c MainController) FindNearestChaptersHandler(w http.ResponseWriter, r *http.Request) {
@@ -1869,7 +1869,7 @@ func (c MainController) FindNearestChaptersHandler(w http.ResponseWriter, r *htt
 		panic(err)
 	}
 
-	writeJSON(w, chapters)
+	writeJSON(w, transport.NewChaptersWithMailingListJSON(chapters))
 }
 
 func (c MainController) FindChapterById(w http.ResponseWriter, r *http.Request) {
@@ -1888,7 +1888,7 @@ func (c MainController) FindChapterById(w http.ResponseWriter, r *http.Request) 
 		panic(fmt.Errorf("error getting chapter by ID: %v", err))
 	}
 
-	writeJSON(w, chapter)
+	writeJSON(w, transport.NewChapterWithMailingListJSON(chapter))
 }
 
 func (c MainController) ListAllChaptersByRegion(w http.ResponseWriter, r *http.Request) {
@@ -1899,7 +1899,7 @@ func (c MainController) ListAllChaptersByRegion(w http.ResponseWriter, r *http.R
 	}
 
 	// return json
-	writeJSON(w, chaptersByRegion)
+	writeJSON(w, transport.NewDeprecatedRegionsJSON(chaptersByRegion))
 }
 
 func (c MainController) ListAllChapters(w http.ResponseWriter, r *http.Request) {
@@ -1910,7 +1910,7 @@ func (c MainController) ListAllChapters(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// return json
-	writeJSON(w, chapters)
+	writeJSON(w, transport.NewChaptersJSON(chapters))
 }
 
 // redirectWithQuery sends legacy public form URLs to their replacements, preserving the query string.

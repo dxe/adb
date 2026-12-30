@@ -11,49 +11,49 @@ func TestPickNearestChapterOrNil(t *testing.T) {
 	// Define test cases
 	tests := []struct {
 		name            string
-		nearestChapters []model.ChapterWithToken
+		nearestChapters []model.Chapter
 		country         string
-		expectedChapter *model.ChapterWithToken
+		expectedChapter *model.Chapter
 	}{
 		{
 			name: "Select nearest chapter",
-			nearestChapters: []model.ChapterWithToken{
-				{ChapterID: 1, Distance: 50, Country: "US"},
-				{ChapterID: 2, Distance: 80, Country: "US"},
+			nearestChapters: []model.Chapter{
+				{ID: 1, Distance: 50, Country: "US"},
+				{ID: 2, Distance: 80, Country: "US"},
 			},
 			country: "US",
-			expectedChapter: &model.ChapterWithToken{
-				ChapterID: 1, Distance: 50, Country: "US",
+			expectedChapter: &model.Chapter{
+				ID: 1, Distance: 50, Country: "US",
 			},
 		},
 		{
 			name: "No chapter within 100 miles",
-			nearestChapters: []model.ChapterWithToken{
-				{ChapterID: 1, Distance: 150, Country: "US"},
-				{ChapterID: 2, Distance: 200, Country: "US"},
+			nearestChapters: []model.Chapter{
+				{ID: 1, Distance: 150, Country: "US"},
+				{ID: 2, Distance: 200, Country: "US"},
 			},
 			country:         "US",
 			expectedChapter: nil,
 		},
 		{
 			name: "No matching country",
-			nearestChapters: []model.ChapterWithToken{
-				{ChapterID: 1, Distance: 50, Country: "CA"},
-				{ChapterID: 2, Distance: 80, Country: "CA"},
+			nearestChapters: []model.Chapter{
+				{ID: 1, Distance: 50, Country: "CA"},
+				{ID: 2, Distance: 80, Country: "CA"},
 			},
 			country:         "US",
 			expectedChapter: nil,
 		},
 		{
 			name: "Skip different country",
-			nearestChapters: []model.ChapterWithToken{
-				{ChapterID: 1, Distance: 10, Country: "CA"},
-				{ChapterID: 3, Distance: 20, Country: "US"},
-				{ChapterID: 2, Distance: 30, Country: "US"},
+			nearestChapters: []model.Chapter{
+				{ID: 1, Distance: 10, Country: "CA"},
+				{ID: 3, Distance: 20, Country: "US"},
+				{ID: 2, Distance: 30, Country: "US"},
 			},
 			country: "US",
-			expectedChapter: &model.ChapterWithToken{
-				ChapterID: 3, Distance: 20, Country: "US",
+			expectedChapter: &model.Chapter{
+				ID: 3, Distance: 20, Country: "US",
 			},
 		},
 	}
