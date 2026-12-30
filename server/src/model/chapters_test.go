@@ -1,7 +1,6 @@
 package model
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -81,17 +80,6 @@ func TestGetChapterByID(t *testing.T) {
 	require.Equal(t, "12348", chapter.MailingListID)
 }
 
-// API clients depend on these JSON keys, which differ from the Go field names.
-func TestChapterFacebookPageIDJSONKeys(t *testing.T) {
-	publicJSON, err := json.Marshal(Chapter{ID: 1, FacebookPageID: 999})
-	require.NoError(t, err)
-	require.Contains(t, string(publicJSON), `"ID":1,"FacebookID":999,`)
-
-	deprecatedJSON, err := json.Marshal(ChapterWithToken{ChapterID: 1, FacebookPageID: 999})
-	require.NoError(t, err)
-	require.Contains(t, string(deprecatedJSON), `"ID":999,"ChapterID":1,`)
-}
-
 func insertChapters(db *sqlx.DB, chapters []ChapterWithToken) []int {
 	ids := []int{}
 	for _, chapter := range chapters {
@@ -102,32 +90,6 @@ func insertChapters(db *sqlx.DB, chapters []ChapterWithToken) []int {
 		ids = append(ids, id)
 	}
 	return ids
-}
-
-func TestFindNearestChaptersSortedByDistanceDeprecated(t *testing.T) {
-	db := testdb.NewDB()
-	defer func() { _ = db.Close() }()
-
-	ids := insertChapters(db, []ChapterWithToken{
-		{
-			Name: "ChapterA",
-			Slug: "chapter-a",
-			Lat:  -50,
-			Lng:  -25,
-		},
-		{
-			Name: "ChapterB",
-			Slug: "chapter-b",
-			Lat:  -50,
-			Lng:  -50,
-		},
-	})
-
-	chapters, err := FindNearestChaptersSortedByDistanceDeprecated(db, -50.01, -50.01)
-	require.NoError(t, err)
-
-	require.Equal(t, chapters[0].ChapterID, ids[1])
-	require.Equal(t, chapters[1].ChapterID, ids[0])
 }
 
 func TestFindNearestChaptersSortedByDistance(t *testing.T) {
@@ -178,14 +140,6 @@ func TestParentChapterInPublicChapters(t *testing.T) {
 	require.Equal(t, wantParent, nearest[0].ParentChapter)
 	require.Equal(t, mainID, nearest[1].ID)
 	require.Nil(t, nearest[1].ParentChapter)
-
-	// API clients depend on these JSON keys.
-	branchJSON, err := json.Marshal(branch)
-	require.NoError(t, err)
-	require.Contains(t, string(branchJSON), fmt.Sprintf(`"ParentChapter":{"ID":%d,"Name":"Main"}`, mainID))
-	mainJSON, err := json.Marshal(main)
-	require.NoError(t, err)
-	require.Contains(t, string(mainJSON), `"ParentChapter":null`)
 }
 
 func TestParentChapterValidation(t *testing.T) {

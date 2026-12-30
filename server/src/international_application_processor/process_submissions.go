@@ -64,29 +64,31 @@ func processFormSubmission(db *sqlx.DB, formDataUnsanitized model.InternationalF
 }
 
 func getNearestChapterOrNil(db *sqlx.DB, formData model.InternationalFormData) (*model.ChapterWithToken, error) {
-	nearestChapters, err := model.FindNearestChaptersSortedByDistanceDeprecated(db, formData.Lat, formData.Lng)
+	nearestChapters, err := model.FindNearestChaptersSortedByDistance(db, formData.Lat, formData.Lng)
 	if err != nil {
 		return nil, errors.Wrap(err, "error fetching nearby chapters: %w")
 	}
 
 	nearestChapter := pickNearestChapterOrNil(nearestChapters, formData.Country)
 
-	if nearestChapter != nil {
-		// `GetChapterByID` returns more details about the chapter than `FindNearestChapters`.
-		*nearestChapter, err = model.GetAdminChapterById(db, nearestChapter.ChapterID)
-		if err != nil {
-			return nil, errors.Wrap(err, "error fetching chapter: %w")
-		}
+	if nearestChapter == nil {
+		return nil, nil
 	}
 
-	return nearestChapter, nil
+	// The admin query returns details that `FindNearestChaptersSortedByDistance` doesn't, such as organizers.
+	chapter, err := model.GetAdminChapterById(db, nearestChapter.ID)
+	if err != nil {
+		return nil, errors.Wrap(err, "error fetching chapter: %w")
+	}
+
+	return &chapter, nil
 }
 
 // pickNearestChapterOrNil picks the first chapter that is within 100 miles and in
 // the same country.
 //
 // `nearestChapters` MUST be sorted by distance in ascending order.
-func pickNearestChapterOrNil(nearestChapters []model.ChapterWithToken, country string) *model.ChapterWithToken {
+func pickNearestChapterOrNil(nearestChapters []model.Chapter, country string) *model.Chapter {
 	for _, chapter := range nearestChapters {
 		if chapter.Distance > 100 {
 			break
