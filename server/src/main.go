@@ -287,6 +287,7 @@ func router() (*mux.Router, *sqlx.DB) {
 	router.Handle("/chapters/{lat:[0-9.\\-]+},{lng:[0-9.\\-]+}", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.FindNearestChaptersDeprecatedHandler))
 	router.Handle("/chapters/nearest/{lat:[0-9.\\-]+},{lng:[0-9.\\-]+}", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.FindNearestChaptersHandler))
 	router.Handle("/chapters/{id:[0-9]+}", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.FindChapterById))
+	router.Handle("/chapters/{slug:[a-z0-9-]+}", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.FindChapterBySlug)) // Slugs are never numbers.
 	router.Handle("/regions", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.ListAllChaptersByRegion))
 	router.Handle("/chapters", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.ListAllChapters))
 	router.Handle("/circles", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.CircleGroupNormalListHandler)) // TODO: maybe the public endpoints should return less info
@@ -1884,8 +1885,21 @@ func (c MainController) FindChapterById(w http.ResponseWriter, r *http.Request) 
 	}
 
 	chapter, err := model.GetChapterById(c.db, chapterId)
+	writeChapterResponse(w, chapter, err)
+}
+
+func (c MainController) FindChapterBySlug(w http.ResponseWriter, r *http.Request) {
+	chapter, err := model.GetChapterBySlug(c.db, mux.Vars(r)["slug"])
+	writeChapterResponse(w, chapter, err)
+}
+
+func writeChapterResponse(w http.ResponseWriter, chapter model.Chapter, err error) {
+	if errors.Is(err, model.ErrNotFound) {
+		transport.SendErrorMessage(w, http.StatusNotFound, err)
+		return
+	}
 	if err != nil {
-		panic(fmt.Errorf("error getting chapter by ID: %v", err))
+		panic(fmt.Errorf("error getting chapter: %w", err))
 	}
 
 	writeJSON(w, transport.NewChapterWithMailingListJSON(chapter))
