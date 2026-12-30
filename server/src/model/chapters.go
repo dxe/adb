@@ -20,22 +20,28 @@ import (
 // select only some of the fields. It's converted to a response type in the transport package before being sent to API
 // clients.
 type Chapter struct {
-	ID                int     `db:"chapter_id"`
-	FacebookPageID    int     `db:"facebook_page_id"`
-	Name              string  `db:"name"`
-	Flag              string  `db:"flag"`
-	FbURL             string  `db:"fb_url"`
-	TwitterURL        string  `db:"twitter_url"`
-	InstaURL          string  `db:"insta_url"`
-	Email             string  `db:"email"`
-	Region            string  `db:"region"`
-	Country           string  `db:"country"`
-	Lat               float64 `db:"lat"`
-	Lng               float64 `db:"lng"`
-	Distance          float32 `db:"distance"`
-	MailingListType   string  `db:"ml_type"`
-	MailingListRadius int     `db:"ml_radius"`
-	MailingListID     string  `db:"ml_id"`
+	ID             int `db:"chapter_id"`
+	FacebookPageID int `db:"facebook_page_id"`
+
+	Name string `db:"name"`
+	Flag string `db:"flag"`
+
+	FbURL      string `db:"fb_url"`
+	TwitterURL string `db:"twitter_url"`
+	InstaURL   string `db:"insta_url"`
+	Email      string `db:"email"`
+
+	Region  string  `db:"region"`
+	Country string  `db:"country"`
+	Lat     float64 `db:"lat"`
+	Lng     float64 `db:"lng"`
+
+	Distance float32 `db:"distance"`
+
+	MailingListType   string `db:"ml_type"`
+	MailingListRadius int    `db:"ml_radius"`
+	MailingListID     string `db:"ml_id"`
+
 	// Nil unless this chapter is a branch.
 	ParentChapter *ParentChapter `db:"parent_chapter"`
 }
