@@ -51,6 +51,11 @@ type InternationalFormData struct {
 	Country     string  `json:"country" db:"country"`
 	Lat         float64 `json:"lat" db:"lat"`
 	Lng         float64 `json:"lng" db:"lng"`
+
+	// The chapter the responder chose to contact, or nil to use the nearest one, if any. Clients may provide either its
+	// ID or its slug, but only the ID is stored.
+	ChapterID   *int   `json:"chapterId" db:"chapter_id"`
+	ChapterSlug string `json:"chapterSlug"`
 }
 
 func SubmitApplicationForm(db *sqlx.DB, formData ApplicationFormData) error {
@@ -116,11 +121,51 @@ func SubmitInterestForm(db *sqlx.DB, formData InterestFormData) error {
 	return nil
 }
 
+// ErrInvalidChapterChoice means that a form submission's chapter doesn't exist or is ambiguous.
+var ErrInvalidChapterChoice = errors.New("invalid chapter")
+
+// getChosenChapterOrNil returns the chapter that the responder chose to contact, or nil if they didn't choose one.
+func getChosenChapterOrNil(db *sqlx.DB, formData InternationalFormData) (*Chapter, error) {
+	var chapter Chapter
+	var err error
+	switch {
+	case formData.ChapterID != nil && formData.ChapterSlug != "":
+		return nil, fmt.Errorf("%w: only one of chapterId and chapterSlug may be provided", ErrInvalidChapterChoice)
+	case formData.ChapterID != nil:
+		chapter, err = GetChapterById(db, *formData.ChapterID)
+	case formData.ChapterSlug != "":
+		chapter, err = GetChapterBySlug(db, formData.ChapterSlug)
+	default:
+		return nil, nil
+	}
+	if errors.Is(err, ErrNotFound) {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidChapterChoice, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &chapter, nil
+}
+
+// SubmitInternationalForm returns ErrInvalidChapterChoice, without saving the form, if the chosen chapter is invalid.
 func SubmitInternationalForm(db *sqlx.DB, formData InternationalFormData) error {
-	_, err := db.NamedExec(`INSERT INTO form_international
-		(first_name, last_name, email, phone, skills, involvement, city, state, country, lat, lng)
+	chapter, err := getChosenChapterOrNil(db, formData)
+	if err != nil {
+		return err
+	}
+	var targetChapterIDs []int
+	if chapter != nil {
+		formData.ChapterID = &chapter.ID
+		targetChapterIDs = append(targetChapterIDs, chapter.ID)
+		if chapter.ParentChapter != nil {
+			targetChapterIDs = append(targetChapterIDs, chapter.ParentChapter.ID)
+		}
+	}
+
+	_, err = db.NamedExec(`INSERT INTO form_international
+		(first_name, last_name, email, phone, skills, involvement, city, state, country, lat, lng, chapter_id)
 		VALUES
-		(:first_name, :last_name, :email, :phone, :skills, :involvement, :city, :state, :country, :lat, :lng)
+		(:first_name, :last_name, :email, :phone, :skills, :involvement, :city, :state, :country, :lat, :lng, :chapter_id)
 		`, formData)
 
 	if err != nil {
@@ -135,6 +180,8 @@ func SubmitInternationalForm(db *sqlx.DB, formData InternationalFormData) error 
 		State:   formData.State,
 		Country: formData.Country,
 		Coords:  fmt.Sprintf("%.6f", formData.Lat) + "," + fmt.Sprintf("%.6f", formData.Lng),
+		// If empty, the signup service uses the nearest chapter.
+		TargetChapterIds: targetChapterIDs,
 	}
 	err = mailing_list_signup.Enqueue(signup)
 	if err != nil {
@@ -147,7 +194,7 @@ func SubmitInternationalForm(db *sqlx.DB, formData InternationalFormData) error 
 }
 
 func GetInternationalFormSubmissionsToEmail(db *sqlx.DB) ([]InternationalFormData, error) {
-	query := `SELECT id, first_name, last_name, email, phone, involvement, city, state, country, lat, lng
+	query := `SELECT id, first_name, last_name, email, phone, involvement, city, state, country, lat, lng, chapter_id
 from form_international WHERE form_submitted is not null AND email_sent is null`
 
 	var submissions []InternationalFormData

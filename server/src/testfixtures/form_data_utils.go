@@ -77,6 +77,11 @@ func (b *InternationalFormDataBuilder) WithLng(lng float64) *InternationalFormDa
 	return b
 }
 
+func (b *InternationalFormDataBuilder) WithChapterID(chapterID int) *InternationalFormDataBuilder {
+	b.formData.ChapterID = &chapterID
+	return b
+}
+
 func (b *InternationalFormDataBuilder) Build() model.InternationalFormData {
 	return b.formData
 }

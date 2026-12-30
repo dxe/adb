@@ -36,7 +36,7 @@ func (b *onboardingEmailMessageBuilder) nearSFBayChapter() (mailer.Message, erro
 	msg.FromAddress = sfBayCoordinator.Address
 	msg.ToName = b.fullName
 	msg.ToAddress = b.email
-	msg.CC = []string{"development@directactioneverywhere.com"}
+	msg.CC = []string{developmentEmail}
 	msg.Subject = "Join your local Direct Action Everywhere chapter!"
 
 	var body strings.Builder
@@ -48,8 +48,15 @@ func (b *onboardingEmailMessageBuilder) nearSFBayChapter() (mailer.Message, erro
 			Thank you for reaching out about getting involved with Direct Action
 			Everywhere.
 		</p>
-		<p>
-			Great news—you're near the SF Bay Area chapter.
+		<p>`)
+	if b.choseChapter() {
+		body.WriteString(`
+			Great news—you’ve reached the SF Bay Area chapter.`)
+	} else {
+		body.WriteString(`
+			Great news—you're near the SF Bay Area chapter.`)
+	}
+	body.WriteString(`
 			We’d love to see you at an upcoming event!
 		</p>
 		<p>
@@ -57,7 +64,7 @@ func (b *onboardingEmailMessageBuilder) nearSFBayChapter() (mailer.Message, erro
 			<ul>
 		`)
 
-	nextEventLink := getFacebookEventLinkOrEmptyString(b.nextEvent)
+	nextEventLink := getFacebookEventLinkOrEmptyString(b.chapters[0].nextEvent)
 	if len(nextEventLink) > 0 {
 		fmt.Fprintf(
 			&body,
@@ -91,7 +98,7 @@ func (b *onboardingEmailMessageBuilder) nearNonSFBayChapter() (mailer.Message, e
 	msg.FromAddress = globalCoordinator.Address
 	msg.ToName = b.fullName
 	msg.ToAddress = b.email
-	msg.CC = getChapterEmailsWithFallback(b.chapter, getChapterEmailFallback(b.state))
+	msg.CC = getEmailsWithFallback(b.chapters, getChapterEmailFallback(b.state))
 	msg.Subject = "Join your local Direct Action Everywhere chapter!"
 
 	var body strings.Builder
@@ -103,39 +110,33 @@ func (b *onboardingEmailMessageBuilder) nearNonSFBayChapter() (mailer.Message, e
 			I wanted to reach out about your inquiry of getting involved with
 			DxE’s international network.
 		</p>
-		<p>
-			Great news, there is a DxE chapter near you! I’ve CC’d the
+		<p>`)
+	if b.choseChapter() {
+		fmt.Fprintf(&body, `
+			Great news, I can connect you with DxE %v!`, b.chapters[0].Name)
+	} else {
+		body.WriteString(`
+			Great news, there is a DxE chapter near you!`)
+	}
+	body.WriteString(` I’ve CC’d the
 			organizers on this email so you can be in contact, and I’ve included
 			the chapter’s information below so you can reach out, get involved,
 			and start taking action with them!
 		</p>
 	`)
 
-	body.WriteString("<p>")
-	if b.chapter.FbURL != "" {
-		fmt.Fprintf(&body, `<a href="%v">DxE %v Facebook page</a><br />`,
-			b.chapter.FbURL, b.chapter.Name)
+	if len(b.chapters) > 1 {
+		fmt.Fprintf(&body, `
+		<p>
+			DxE %v is a branch of DxE %v, so I’ve included both.
+		</p>
+		`, b.chapters[0].Name, b.chapters[1].Name)
 	}
-	if b.chapter.InstaURL != "" {
-		fmt.Fprintf(&body, `<a href="%v">DxE %v Instagram</a><br />`,
-			b.chapter.InstaURL, b.chapter.Name)
-	}
-	if b.chapter.TwitterURL != "" {
-		fmt.Fprintf(&body, `<a href="%v">DxE %v Twitter</a><br />`,
-			b.chapter.TwitterURL, b.chapter.Name)
-	}
-	if b.chapter.Email != "" {
-		fmt.Fprintf(&body, `<a href="mailto:%v">DxE %v Email</a><br />`,
-			b.chapter.Email, b.chapter.Name)
-	}
-	body.WriteString("</p>")
-
-	nextEventLink := getFacebookEventLinkOrEmptyString(b.nextEvent)
-	if len(nextEventLink) > 0 {
-		fmt.Fprintf(
-			&body,
-			"<p>You can also find details of our next event here: %v</p>",
-			nextEventLink)
+	for _, chapter := range b.chapters {
+		if len(b.chapters) > 1 {
+			fmt.Fprintf(&body, "<p><strong>DxE %v</strong></p>", chapter.Name)
+		}
+		writeChapterInfo(&body, chapter)
 	}
 
 	body.WriteString(`
@@ -156,6 +157,36 @@ func (b *onboardingEmailMessageBuilder) nearNonSFBayChapter() (mailer.Message, e
 	msg.BodyHTML = body.String()
 
 	return msg, nil
+}
+
+// writeChapterInfo writes the chapter's links and next event.
+func writeChapterInfo(body *strings.Builder, chapter onboardingChapter) {
+	body.WriteString("<p>")
+	if chapter.FbURL != "" {
+		fmt.Fprintf(body, `<a href="%v">DxE %v Facebook page</a><br />`,
+			chapter.FbURL, chapter.Name)
+	}
+	if chapter.InstaURL != "" {
+		fmt.Fprintf(body, `<a href="%v">DxE %v Instagram</a><br />`,
+			chapter.InstaURL, chapter.Name)
+	}
+	if chapter.TwitterURL != "" {
+		fmt.Fprintf(body, `<a href="%v">DxE %v Twitter</a><br />`,
+			chapter.TwitterURL, chapter.Name)
+	}
+	if chapter.Email != "" {
+		fmt.Fprintf(body, `<a href="mailto:%v">DxE %v Email</a><br />`,
+			chapter.Email, chapter.Name)
+	}
+	body.WriteString("</p>")
+
+	nextEventLink := getFacebookEventLinkOrEmptyString(chapter.nextEvent)
+	if len(nextEventLink) > 0 {
+		fmt.Fprintf(
+			body,
+			"<p>You can also find details of our next event here: %v</p>",
+			nextEventLink)
+	}
 }
 
 func (b *onboardingEmailMessageBuilder) caOrganizerNotNearAnyChapter() (mailer.Message, error) {

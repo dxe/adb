@@ -10,13 +10,18 @@ import (
 	"github.com/pkg/errors"
 )
 
+// onboardingChapter is a chapter to connect the responder with.
+type onboardingChapter struct {
+	*model.ChapterWithToken
+	nextEvent *model.ExternalEvent // Nil if there isn't one.
+}
+
 type onboardingEmailMessageBuilder struct {
-	chapter             *model.ChapterWithToken
-	nextEvent           *model.ExternalEvent
-	firstName           string // Sanitized (but not HTML-escaped)
-	fullName            string // Sanitized (but not HTML-escaped)
-	email               string // Format validated
-	state               string // Sanitized
+	chapters            []onboardingChapter // See buildOnboardingEmailMessage.
+	firstName           string              // Sanitized (but not HTML-escaped)
+	fullName            string              // Sanitized (but not HTML-escaped)
+	email               string              // Format validated
+	state               string              // Sanitized
 	formDataUnsanitized model.InternationalFormData
 }
 
@@ -32,7 +37,9 @@ const (
 	nonCaOrganizerNotNearAnyChapter
 )
 
-func buildOnboardingEmailMessage(formData model.InternationalFormData, chapter *model.ChapterWithToken, nextEvent *model.ExternalEvent) (*mailer.Message, error) {
+// buildOnboardingEmailMessage builds the email to the responder. `chapters` holds the chapter to connect them with, if
+// any, followed by its main chapter if it's a branch.
+func buildOnboardingEmailMessage(formData model.InternationalFormData, chapters []onboardingChapter) (*mailer.Message, error) {
 	firstName := sanitizeAndFormatName(formData.FirstName)
 	fullName := firstName + " " + sanitizeAndFormatName(formData.LastName)
 
@@ -46,8 +53,7 @@ func buildOnboardingEmailMessage(formData model.InternationalFormData, chapter *
 	state := sanitizeAndNormalizeState(formData.State)
 
 	builder := onboardingEmailMessageBuilder{
-		chapter,
-		nextEvent,
+		chapters,
 		firstName,
 		fullName,
 		email,
@@ -85,14 +91,14 @@ func (b *onboardingEmailMessageBuilder) build() (*mailer.Message, error) {
 	// * Can report any outdated info
 	msg.BCC = append(msg.BCC, msg.FromAddress)
 
-	msg.BodyHTML += buildFormResponsesSummary(b.formDataUnsanitized, b.chapter)
+	msg.BodyHTML += buildFormResponsesSummary(b.formDataUnsanitized, b.chapters)
 
 	return &msg, nil
 }
 
 func (b *onboardingEmailMessageBuilder) getOnboardingEmailType() onboardingEmailType {
-	if b.chapter != nil {
-		if b.chapter.ChapterID == model.SFBayChapterId {
+	if len(b.chapters) > 0 {
+		if b.chapters[0].ChapterID == model.SFBayChapterId {
 			return nearSFBayChapter
 		}
 		return nearNonSFBayChapter
@@ -104,11 +110,23 @@ func (b *onboardingEmailMessageBuilder) getOnboardingEmailType() onboardingEmail
 	return nonCaOrganizerNotNearAnyChapter
 }
 
-func buildFormResponsesSummary(formDataUnsanitized model.InternationalFormData, chapter *model.ChapterWithToken) string {
+// choseChapter returns whether the responder chose the chapter, rather than it being the nearest one.
+func (b *onboardingEmailMessageBuilder) choseChapter() bool {
+	return b.formDataUnsanitized.ChapterID != nil
+}
+
+func buildFormResponsesSummary(formDataUnsanitized model.InternationalFormData, chapters []onboardingChapter) string {
 	fullName := sanitizeAndFormatName(formDataUnsanitized.FirstName + " " + formDataUnsanitized.LastName)
 	chapterName := "none"
-	if chapter != nil {
-		chapterName = chapter.Name
+	if len(chapters) > 0 {
+		chapterName = chapters[0].Name
+	}
+	if len(chapters) > 1 {
+		chapterName += " (branch of " + chapters[1].Name + ")"
+	}
+	chapterLabel := "Nearby chapter"
+	if formDataUnsanitized.ChapterID != nil {
+		chapterLabel = "Chosen chapter"
 	}
 	cityUnsanitized := formDataUnsanitized.City + ", " + formDataUnsanitized.State + ", " + formDataUnsanitized.Country
 
@@ -121,7 +139,7 @@ func buildFormResponsesSummary(formDataUnsanitized model.InternationalFormData, 
 	fmt.Fprintf(&body, "<p>Phone: %s</p>", html.EscapeString(formDataUnsanitized.Phone))
 	fmt.Fprintf(&body, "<p>City: %s</p>", html.EscapeString(cityUnsanitized))
 	fmt.Fprintf(&body, "<p>Involvement: %s</p>", html.EscapeString(formDataUnsanitized.Involvement))
-	fmt.Fprintf(&body, "<p>Nearby chapter: %s</p>", chapterName)
+	fmt.Fprintf(&body, "<p>%s: %s</p>", chapterLabel, chapterName)
 	body.WriteString("</div>")
 
 	return body.String()

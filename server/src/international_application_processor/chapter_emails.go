@@ -1,6 +1,9 @@
 package international_application_processor
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/dxe/adb/model"
 )
 
@@ -30,6 +33,8 @@ var (
 	}
 )
 
+const developmentEmail = "development@directactioneverywhere.com"
+
 func stateIsCalifornia(state string) bool {
 	return state == "CA"
 }
@@ -42,8 +47,16 @@ func getChapterEmailFallback(state string) string {
 	}
 }
 
-func getChapterEmailsWithFallback(chapter *model.ChapterWithToken, fallback string) []string {
-	emails := getChapterEmails(chapter)
+// getEmailsWithFallback returns the distinct emails for all of the chapters, or the fallback if there are none.
+func getEmailsWithFallback(chapters []onboardingChapter, fallback string) []string {
+	var emails []string
+	for _, chapter := range chapters {
+		for _, email := range getChapterEmails(chapter.ChapterWithToken) {
+			if !slices.ContainsFunc(emails, func(e string) bool { return strings.EqualFold(e, email) }) {
+				emails = append(emails, email)
+			}
+		}
+	}
 	if len(emails) == 0 {
 		return []string{fallback}
 	}
@@ -51,6 +64,11 @@ func getChapterEmailsWithFallback(chapter *model.ChapterWithToken, fallback stri
 }
 
 func getChapterEmails(chapter *model.ChapterWithToken) []string {
+	// These are the people who the SF Bay chapter's own onboarding email comes from and goes to.
+	if chapter.ChapterID == model.SFBayChapterId {
+		return []string{sfBayCoordinator.Address, developmentEmail}
+	}
+
 	var emails []string
 
 	if chapter.Email != "" {

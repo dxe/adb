@@ -1,6 +1,7 @@
 package international_application_processor
 
 import (
+	"fmt"
 	"log"
 	"time"
 
@@ -43,13 +44,13 @@ func ProcessFormSubmissions(db *sqlx.DB) {
 }
 
 func processFormSubmission(db *sqlx.DB, formDataUnsanitized model.InternationalFormData) error {
-	chapter, err := getNearestChapterOrNil(db, formDataUnsanitized)
+	chapters, err := getChapters(db, formDataUnsanitized)
 	if err != nil {
-		return errors.Wrap(err, "error getting nearest chapter")
+		return errors.Wrap(err, "error getting chapters")
 	}
 
 	// Email the person who submitted the form.
-	err = sendOnboardingEmail(db, formDataUnsanitized, chapter)
+	err = sendOnboardingEmail(formDataUnsanitized, chapters)
 	if err != nil {
 		return errors.Wrap(err, "failed to send onboarding email")
 	}
@@ -63,25 +64,45 @@ func processFormSubmission(db *sqlx.DB, formDataUnsanitized model.InternationalF
 	return nil
 }
 
-func getNearestChapterOrNil(db *sqlx.DB, formData model.InternationalFormData) (*model.ChapterWithToken, error) {
+// getChapters returns the chapter to connect the responder with, which is the one they chose or else the nearest one,
+// followed by its main chapter if it's a branch. It returns an empty slice if they didn't choose one and none is nearby.
+func getChapters(db *sqlx.DB, formData model.InternationalFormData) ([]onboardingChapter, error) {
+	chapterID := formData.ChapterID
+	if chapterID == nil {
+		nearestChapter, err := getNearestChapterOrNil(db, formData)
+		if err != nil {
+			return nil, err
+		}
+		if nearestChapter == nil {
+			return nil, nil
+		}
+		chapterID = &nearestChapter.ID
+	}
+
+	var chapters []onboardingChapter
+	for chapterID != nil && len(chapters) < 2 {
+		// The admin query returns details that the public ones don't, such as organizers.
+		chapter, err := model.GetAdminChapterById(db, *chapterID)
+		if err != nil {
+			return nil, fmt.Errorf("error fetching chapter %d: %w", *chapterID, err)
+		}
+		nextEvent, err := getNextEventOrNil(db, &chapter)
+		if err != nil {
+			log.Printf("error getting next event of chapter %d: %v", *chapterID, err)
+		}
+		chapters = append(chapters, onboardingChapter{&chapter, nextEvent})
+		chapterID = chapter.ParentChapterID
+	}
+	return chapters, nil
+}
+
+func getNearestChapterOrNil(db *sqlx.DB, formData model.InternationalFormData) (*model.Chapter, error) {
 	nearestChapters, err := model.FindNearestChaptersSortedByDistance(db, formData.Lat, formData.Lng)
 	if err != nil {
 		return nil, errors.Wrap(err, "error fetching nearby chapters: %w")
 	}
 
-	nearestChapter := pickNearestChapterOrNil(nearestChapters, formData.Country)
-
-	if nearestChapter == nil {
-		return nil, nil
-	}
-
-	// The admin query returns details that `FindNearestChaptersSortedByDistance` doesn't, such as organizers.
-	chapter, err := model.GetAdminChapterById(db, nearestChapter.ID)
-	if err != nil {
-		return nil, errors.Wrap(err, "error fetching chapter: %w")
-	}
-
-	return &chapter, nil
+	return pickNearestChapterOrNil(nearestChapters, formData.Country), nil
 }
 
 // pickNearestChapterOrNil picks the first chapter that is within 100 miles and in

@@ -5,6 +5,11 @@ to the person who responded to the form inviting them to get involved, called
 the "**onboarding**" email, as well as to existing organizers or coordinators,
 called the "**notification**" email.
 
+The responder is connected with the chapter they chose, if the form was submitted
+with one, or else the nearest chapter. If it's a branch, the email goes to the
+organizers of both the branch and its main chapter, and includes both chapters'
+information.
+
 Please keep the logic in this package in sync with [this Google Doc][doc] for
 email authors to see the emails that are sent and to suggest changes.
 

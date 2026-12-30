@@ -1,10 +1,14 @@
 package international_application_processor
 
 import (
+	"context"
 	"testing"
 
 	"github.com/dxe/adb/model"
+	"github.com/dxe/adb/testdb"
+	"github.com/dxe/adb/testfixtures"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPickNearestChapterOrNil(t *testing.T) {
@@ -64,4 +68,42 @@ func TestPickNearestChapterOrNil(t *testing.T) {
 			assert.Equal(t, tt.expectedChapter, result)
 		})
 	}
+}
+
+func TestGetChapters(t *testing.T) {
+	// Not started in TestMain because this package's other tests don't need a database.
+	stopMySQL, err := testdb.StartMySQLContainer(context.Background())
+	require.NoError(t, err)
+	defer stopMySQL()
+	db := testdb.NewDB()
+	defer func() { _ = db.Close() }()
+
+	insert := func(name string, lat float64, parentID *int) int {
+		id, err := model.InsertChapter(db, model.ChapterWithToken{
+			Name: name, Slug: name, Country: "US", Lat: lat, Lng: 10, ParentChapterID: parentID,
+			Organizers: model.Organizers{{Email: name + "@example.org"}},
+		})
+		require.NoError(t, err)
+		return id
+	}
+	mainID := insert("main", 10, nil)
+	branchID := insert("branch", 20, &mainID)
+	form := testfixtures.NewInternationalFormDataBuilder().WithCountry("US").WithLng(10)
+
+	requireChapters := func(formData model.InternationalFormData, wantIDs ...int) {
+		t.Helper()
+		chapters, err := getChapters(db, formData)
+		require.NoError(t, err)
+		var ids []int
+		for _, chapter := range chapters {
+			ids = append(ids, chapter.ChapterID)
+			require.Len(t, chapter.Organizers, 1)
+		}
+		require.Equal(t, wantIDs, ids)
+	}
+	requireChapters(form.WithLat(40).Build())
+	requireChapters(form.WithLat(10).Build(), mainID)
+	requireChapters(form.WithLat(20).Build(), branchID, mainID)
+	requireChapters(form.WithLat(20).WithChapterID(mainID).Build(), mainID)
+	requireChapters(form.WithLat(40).WithChapterID(branchID).Build(), branchID, mainID)
 }
