@@ -35,45 +35,31 @@ type ExternalEvent struct {
 	Featured        bool      `db:"featured"`
 }
 
-func GetExternalEventsWithFallback(db *sqlx.DB, pageID int, startTime time.Time, endTime time.Time) (events []ExternalEvent, localEventsFound bool, err error) {
-	localEventsFound = false
-
-	// run query to get local events
-	if IsBayAreaPage(pageID) {
-		// If one Bay Area page is chosen, combine events from all Bay Area pages
-		events, err = GetExternalEventsForPages(db, BayAreaPages, startTime, endTime)
-		if err != nil {
-			return nil, false, err
-		}
-	} else {
-		var err error
-		events, err = GetExternalEvents(db, pageID, startTime, endTime)
-		if err != nil {
-			return nil, false, err
-		}
+// GetExternalEventsWithFallback returns events on any of the given Facebook pages. If there are none, it returns online
+// SF Bay events and ALC events instead, and localEventsFound is false.
+func GetExternalEventsWithFallback(db *sqlx.DB, pageIDs []int, startTime time.Time, endTime time.Time) (events []ExternalEvent, localEventsFound bool, err error) {
+	events, err = GetExternalEventsForPages(db, pageIDs, startTime, endTime)
+	if err != nil {
+		return nil, false, err
 	}
-
-	// check if any local events were returned
 	if len(events) > 0 {
-		localEventsFound = true
+		return events, true, nil
 	}
 
-	if !localEventsFound {
-		// get online SF Bay + ALOA events instead
-		var err error
-		events, err = GetExternalOnlineEvents(db, startTime, endTime)
-		if err != nil {
-			panic(err)
-		}
+	events, err = GetExternalOnlineEvents(db, startTime, endTime)
+	if err != nil {
+		return nil, false, err
 	}
-
-	return events, localEventsFound, nil
+	return events, false, nil
 }
 
 func GetExternalEvents(db *sqlx.DB, pageID int, startTime time.Time, endTime time.Time) ([]ExternalEvent, error) {
 	return getExternalEvents(db, []int{pageID}, startTime, endTime, false)
 }
 func GetExternalEventsForPages(db *sqlx.DB, pageIDs []int, startTime time.Time, endTime time.Time) ([]ExternalEvent, error) {
+	if len(pageIDs) == 0 {
+		return nil, nil
+	}
 	return getExternalEvents(db, pageIDs, startTime, endTime, false)
 }
 func GetExternalOnlineEvents(db *sqlx.DB, startTime time.Time, endTime time.Time) ([]ExternalEvent, error) {

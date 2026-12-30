@@ -522,17 +522,44 @@ func getChapterWhere(db *sqlx.DB, condition string, arg any) (Chapter, error) {
 	return chapter, nil
 }
 
+// GetRelatedPageIDsByPageID returns the Facebook page IDs of the chapter with the given page and its related chapters (see
+// getRelatedPageIDs). If no chapter has the page, it returns just the given ID.
+func GetRelatedPageIDsByPageID(db *sqlx.DB, pageID int) ([]int, error) {
+	if pageID == 0 {
+		// Chapters without a page have ID 0, so this doesn't identify a chapter.
+		return nil, nil
+	}
+	pageIDs, err := getRelatedPageIDs(db, "facebook_page_id", pageID)
+	if errors.Is(err, ErrNotFound) {
+		return []int{pageID}, nil
+	}
+	return pageIDs, err
+}
+
+// GetRelatedPageIDsBySlug returns the Facebook page IDs of the chapter with the given slug and its related chapters (see
+// getRelatedPageIDs). It returns ErrNotFound if there's no such chapter.
+func GetRelatedPageIDsBySlug(db *sqlx.DB, slug string) ([]int, error) {
+	return getRelatedPageIDs(db, "slug", slug)
+}
+
+// getRelatedPageIDs returns the Facebook page IDs of a main chapter and all its branches, given any one of them. Chapters
+// without a page are left out. It returns ErrNotFound if no chapter matches.
+func getRelatedPageIDs(db *sqlx.DB, column string, value any) ([]int, error) {
+	// Branches can't have branches, so a chapter's main chapter is either its parent or itself.
+	query := `SELECT DISTINCT related.facebook_page_id
+		FROM chapters requested
+		JOIN chapters related ON COALESCE(related.parent_chapter_id, related.chapter_id) =
+			COALESCE(requested.parent_chapter_id, requested.chapter_id)
+		WHERE requested.` + column + ` = ?`
+	var pageIDs []int
+	if err := db.Select(&pageIDs, query, value); err != nil {
+		return nil, fmt.Errorf("failed to select page IDs related to chapter %v: %w", value, err)
+	}
+	if len(pageIDs) == 0 {
+		return nil, fmt.Errorf("chapter %v: %w", value, ErrNotFound)
+	}
+	return slices.DeleteFunc(pageIDs, func(id int) bool { return id == 0 }), nil
+}
+
 const SFBayPageID = 1377014279263790
-const NorthBayPageID = 495485410315891
-const SacramentoPageID = 627530843778299
 const AlcPageID = 287332515138353
-
-var BayAreaPages = []int{
-	SFBayPageID,
-	NorthBayPageID,
-	SacramentoPageID,
-}
-
-func IsBayAreaPage(pageId int) bool {
-	return slices.Contains(BayAreaPages, pageId)
-}
