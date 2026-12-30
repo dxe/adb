@@ -161,44 +161,80 @@ func TestGetFacebookEventsWTimeRanges(t *testing.T) {
 	assert.Equal(t, 0, len(events6))
 }
 
-func TestGetBayAreaFacebookEvents(t *testing.T) {
+func TestGetRelatedChaptersEvents(t *testing.T) {
 	db := testdb.NewDB()
 	defer func() { _ = db.Close() }()
 
-	const pageOther int = 456456456456
+	const mainPage, branchPage, siblingPage, otherPage, unknownPage = 9001, 9002, 9003, 9004, 9005
 
-	event1 := makeExternalEvent("1", WithPageID(SFBayPageID))
-	event2 := makeExternalEvent("2", WithPageID(NorthBayPageID))
-	event3 := makeExternalEvent("3", WithPageID(pageOther))
+	insertChapter := func(slug string, pageID int, parentID *int) int {
+		res, err := db.Exec(`INSERT INTO chapters (facebook_page_id, name, slug, fb_url, parent_chapter_id)
+			VALUES (?, ?, ?, '', ?)`, pageID, slug, slug, parentID)
+		require.NoError(t, err)
+		id, err := res.LastInsertId()
+		require.NoError(t, err)
+		return int(id)
+	}
+	mainID := insertChapter("main", mainPage, nil)
+	insertChapter("branch", branchPage, &mainID)
+	insertChapter("sibling", siblingPage, &mainID)
+	insertChapter("branch-without-page", 0, &mainID)
+	insertChapter("other", otherPage, nil)
+	insertChapter("other-without-page", 0, nil)
 
-	UpsertExternalEvents(t, db, event1, event2, event3)
+	UpsertExternalEvents(t, db,
+		makeExternalEvent("1", WithPageID(mainPage)),
+		makeExternalEvent("2", WithPageID(branchPage)),
+		makeExternalEvent("3", WithPageID(siblingPage)),
+		makeExternalEvent("4", WithPageID(otherPage)),
+		makeExternalEvent("5", WithPageID(unknownPage)),
+		makeExternalEvent("6", WithPageID(SFBayPageID), WithLocationName("Online")),
+		// Co-hosted events are only returned once.
+		makeExternalEvent("1", WithPageID(branchPage)),
+	)
 
-	eventsSFBay, _, err1 := GetExternalEventsWithFallback(db, SFBayPageID, beforeDefaultStartTime, time.Time{})
-	require.NoError(t, err1)
-	require.Equal(t, 2, len(eventsSFBay))
-	require.ElementsMatch(t, []string{"1", "2"}, []string{eventsSFBay[0].ID, eventsSFBay[1].ID})
+	requireEvents := func(pageIDs []int, wantLocal bool, wantIDs ...string) {
+		t.Helper()
+		events, local, err := GetExternalEventsWithFallback(db, pageIDs, beforeDefaultStartTime, time.Time{})
+		require.NoError(t, err)
+		require.Equal(t, wantLocal, local)
+		var ids []string
+		for _, e := range events {
+			ids = append(ids, e.ID)
+		}
+		require.ElementsMatch(t, wantIDs, ids)
+	}
 
-	eventsNorthBay, _, err2 := GetExternalEventsWithFallback(db, NorthBayPageID, beforeDefaultStartTime, time.Time{})
-	require.NoError(t, err2)
-	require.Equal(t, 2, len(eventsNorthBay))
-	require.ElementsMatch(t, []string{"1", "2"}, []string{eventsNorthBay[0].ID, eventsNorthBay[1].ID})
+	for _, slug := range []string{"main", "branch", "sibling", "branch-without-page"} {
+		pageIDs, err := GetRelatedPageIDsBySlug(db, slug)
+		require.NoError(t, err)
+		requireEvents(pageIDs, true, "1", "2", "3")
+	}
+	for _, pageID := range []int{mainPage, branchPage, siblingPage} {
+		pageIDs, err := GetRelatedPageIDsByPageID(db, pageID)
+		require.NoError(t, err)
+		requireEvents(pageIDs, true, "1", "2", "3")
+	}
 
-	// Now say the chapters are co-hosting both of their events.
-	event4 := makeExternalEvent("1", WithPageID(NorthBayPageID))
-	event5 := makeExternalEvent("2", WithPageID(SFBayPageID))
-	UpsertExternalEvents(t, db, event4, event5)
-	require.Equal(t, 5, GetExternalEventsCount(t, db))
+	pageIDs, err := GetRelatedPageIDsBySlug(db, "other")
+	require.NoError(t, err)
+	requireEvents(pageIDs, true, "4")
 
-	// Results should be the same as before and not have duplicates.
-	eventsSFBay2, _, err1 := GetExternalEventsWithFallback(db, SFBayPageID, beforeDefaultStartTime, time.Time{})
-	require.NoError(t, err1)
-	require.Equal(t, 2, len(eventsSFBay2))
-	require.ElementsMatch(t, []string{"1", "2"}, []string{eventsSFBay[0].ID, eventsSFBay[1].ID})
+	// Chapters without a page aren't related to each other, and fall back to online events.
+	pageIDs, err = GetRelatedPageIDsBySlug(db, "other-without-page")
+	require.NoError(t, err)
+	requireEvents(pageIDs, false, "6")
+	pageIDs, err = GetRelatedPageIDsByPageID(db, 0)
+	require.NoError(t, err)
+	requireEvents(pageIDs, false, "6")
 
-	eventsNorthBay2, _, err2 := GetExternalEventsWithFallback(db, NorthBayPageID, beforeDefaultStartTime, time.Time{})
-	require.NoError(t, err2)
-	require.Equal(t, 2, len(eventsNorthBay2))
-	require.ElementsMatch(t, []string{"1", "2"}, []string{eventsNorthBay[0].ID, eventsNorthBay[1].ID})
+	// A page that isn't any chapter's still returns its own events.
+	pageIDs, err = GetRelatedPageIDsByPageID(db, unknownPage)
+	require.NoError(t, err)
+	requireEvents(pageIDs, true, "5")
+
+	_, err = GetRelatedPageIDsBySlug(db, "nonexistent")
+	require.ErrorIs(t, err, ErrNotFound)
 }
 
 func ParseTime(t *testing.T, timeStr string) time.Time {

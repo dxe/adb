@@ -282,6 +282,7 @@ func router() (*mux.Router, *sqlx.DB) {
 	router.Handle("/health", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.HealthStatusHandler))
 	router.Handle("/static_resources_hash", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.StaticResourcesHashHandler))
 	router.Handle("/external_events/{page_id:[0-9]+}", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.ListFBEventsHandler))
+	router.Handle("/external_events/{slug:[a-z0-9-]+}", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.ListFBEventsBySlugHandler)) // Slugs are never numbers.
 	// Deprecated. Use "/chapters/nearest/{lat:[0-9.\\-]+},{lng:[0-9.\\-]+}" instead, which returns real Chapter ID in response `id` field rather than Facebook Page ID.
 	// Todo: remove this handler: https://app.asana.com/1/71341131816665/project/1209217418568645/task/1210958184890117?focus=true
 	router.Handle("/chapters/{lat:[0-9.\\-]+},{lng:[0-9.\\-]+}", alice.New(main.corsAllowGetMiddleware).ThenFunc(main.FindNearestChaptersDeprecatedHandler))
@@ -1726,28 +1727,37 @@ func (c MainController) HealthStatusHandler(w http.ResponseWriter, r *http.Reque
 	})
 }
 
-/**
- * ListFBEventsHandler gets events for the given Facebook page ID, with optional
- * start and end times, and fetching extra events in certain cases.
- *
- * If the page ID is a Bay Area page, events from all Bay Area pages are
- * returned.
- *
- * If no local events are found, SF Bay events with location set to "Online" are
- * returned along with all ALC events.
- */
+// ListFBEventsHandler gets events for the chapter with the given Facebook page ID. See listFBEvents.
 func (c MainController) ListFBEventsHandler(w http.ResponseWriter, r *http.Request) {
-	// page ID (required)
-	vars := mux.Vars(r)
-	var pageID int
-	if pageIDStr, ok := vars["page_id"]; ok {
-		var err error
-		pageID, err = strconv.Atoi(pageIDStr)
-		if err != nil {
-			panic(err)
-		}
+	pageID, err := strconv.Atoi(mux.Vars(r)["page_id"])
+	if err != nil {
+		panic(err)
 	}
+	pageIDs, err := model.GetRelatedPageIDsByPageID(c.db, pageID)
+	if err != nil {
+		panic(err)
+	}
+	c.listFBEvents(w, r, pageIDs)
+}
 
+// ListFBEventsBySlugHandler gets events for the chapter with the given slug. See listFBEvents.
+func (c MainController) ListFBEventsBySlugHandler(w http.ResponseWriter, r *http.Request) {
+	pageIDs, err := model.GetRelatedPageIDsBySlug(c.db, mux.Vars(r)["slug"])
+	if errors.Is(err, model.ErrNotFound) {
+		transport.SendErrorMessage(w, http.StatusNotFound, err)
+		return
+	}
+	if err != nil {
+		panic(err)
+	}
+	c.listFBEvents(w, r, pageIDs)
+}
+
+// listFBEvents responds with events for a chapter and its related chapters (its main chapter and all of that chapter's
+// branches), whose Facebook page IDs are given, with optional start and end times.
+//
+// If no local events are found, SF Bay events with location set to "Online" are returned along with all ALC events.
+func (c MainController) listFBEvents(w http.ResponseWriter, r *http.Request, pageIDs []int) {
 	// start & end time (optional)
 	u, _ := url.Parse(r.URL.String())
 	params := u.Query()
@@ -1776,7 +1786,7 @@ func (c MainController) ListFBEventsHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	events, localEventsFound, err :=
-		model.GetExternalEventsWithFallback(c.db, pageID, startTime, endTime)
+		model.GetExternalEventsWithFallback(c.db, pageIDs, startTime, endTime)
 	if err != nil {
 		panic(err)
 	}
