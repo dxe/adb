@@ -198,6 +198,10 @@ func NewDeprecatedRegionsJSON(chaptersByRegion map[string][]model.Chapter) map[s
 	regions := make(map[string][]DeprecatedChapterJSON, len(chaptersByRegion))
 	for region, chapters := range chaptersByRegion {
 		regions[region] = NewDeprecatedChaptersJSON(chapters)
+		for i := range regions[region] {
+			// Clients of this endpoint only need HasMailingList.
+			regions[region][i].MailingListType = ""
+		}
 	}
 	return regions
 }

@@ -45,4 +45,5 @@ func TestChapterJSONKeys(t *testing.T) {
 	regions := toJSON(NewDeprecatedRegionsJSON(map[string][]model.Chapter{"Europe": {main}}))
 	require.Contains(t, regions, `{"Europe":[{"ID":999,"ChapterID":1,"Name":"Main","Slug":"main",`)
 	require.Contains(t, regions, mailingListFields)
+	require.Contains(t, regions, `"MailingListType":""`)
 }
