@@ -19,6 +19,7 @@ import {
   buildSelectionQueryOptions,
   withVisibleColumns,
 } from './filter-api-query'
+import { tsvToHtmlTable } from './tsv-to-html'
 
 const menuItemClassName =
   'flex w-full items-center rounded px-2 py-1.5 text-sm hover:bg-muted transition-colors text-left disabled:pointer-events-none disabled:opacity-50'
@@ -95,7 +96,7 @@ export function ExportButton({
     )
     try {
       const [, tsv] = await Promise.all([
-        writeToClipboard(tsvPromise),
+        writeTsvToClipboard(tsvPromise),
         tsvPromise,
       ])
       if (signal.aborted) return
@@ -237,12 +238,14 @@ function countDataRows(tsv: string) {
   return Math.max(newlines - 1, 0)
 }
 
-// Writes text to the clipboard via the async Clipboard API. The text is passed
-// as a promise so the write can be issued before the export has finished
-// downloading, keeping the user-activation grant that Safari requires. Browsers
-// whose ClipboardItem rejects a pending value fall back to writeText once the
-// text has arrived.
-async function writeToClipboard(text: Promise<string>) {
+// Writes TSV to the clipboard via the async Clipboard API, as both plain text
+// and an HTML table: spreadsheets accept either, but document editors such as
+// Proton Docs only paste a table from HTML. The TSV is passed as a promise so
+// the write can be issued before the export has finished downloading, keeping
+// the user-activation grant that Safari requires. Browsers whose ClipboardItem
+// rejects a pending value fall back to writeText (plain text only) once the
+// TSV has arrived.
+async function writeTsvToClipboard(tsv: Promise<string>) {
   if (!navigator.clipboard) {
     throw new Error('the clipboard is unavailable in this browser')
   }
@@ -250,7 +253,10 @@ async function writeToClipboard(text: Promise<string>) {
     try {
       await navigator.clipboard.write([
         new ClipboardItem({
-          'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })),
+          'text/plain': tsv.then((t) => new Blob([t], { type: 'text/plain' })),
+          'text/html': tsv.then(
+            (t) => new Blob([tsvToHtmlTable(t)], { type: 'text/html' }),
+          ),
         }),
       ])
       return
@@ -258,5 +264,5 @@ async function writeToClipboard(text: Promise<string>) {
       console.warn('ClipboardItem write failed; falling back to writeText', err)
     }
   }
-  await navigator.clipboard.writeText(await text)
+  await navigator.clipboard.writeText(await tsv)
 }
