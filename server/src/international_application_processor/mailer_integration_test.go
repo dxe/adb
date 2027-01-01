@@ -88,8 +88,7 @@ func TestMailIntegration(t *testing.T) {
 	t.Run("SendsSFBayEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
 			makeFormData("CA"),
-			makeSfBayChapter(),
-			makeEvent())
+			[]onboardingChapter{{makeSfBayChapter(), makeEvent()}})
 		assert.NoError(t, err)
 
 		err = verificationStrategy(msg, t)
@@ -99,8 +98,20 @@ func TestMailIntegration(t *testing.T) {
 	t.Run("SendsNearbyChapterEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
 			makeFormData("ZZ"),
-			testfixtures.NewChapterBuilder().Build(),
-			makeEvent())
+			[]onboardingChapter{{testfixtures.NewChapterBuilder().Build(), makeEvent()}})
+		assert.NoError(t, err)
+
+		err = verificationStrategy(msg, t)
+		assert.NoError(t, err)
+	})
+
+	t.Run("SendsBranchEmail", func(t *testing.T) {
+		msg, err := buildOnboardingEmailMessage(
+			makeFormData("CA"),
+			[]onboardingChapter{
+				{testfixtures.NewChapterBuilder().WithName("Branchville").Build(), makeEvent()},
+				{makeSfBayChapter(), makeEvent()},
+			})
 		assert.NoError(t, err)
 
 		err = verificationStrategy(msg, t)
@@ -109,7 +120,7 @@ func TestMailIntegration(t *testing.T) {
 
 	t.Run("SendsCANoNearbyChapterEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
-			makeFormData("CA"), nil, nil)
+			makeFormData("CA"), nil)
 		assert.NoError(t, err)
 
 		err = verificationStrategy(msg, t)
@@ -118,7 +129,7 @@ func TestMailIntegration(t *testing.T) {
 
 	t.Run("SendsNonCANoNearbyChapterEmail", func(t *testing.T) {
 		msg, err := buildOnboardingEmailMessage(
-			makeFormData("ZZ"), nil, nil)
+			makeFormData("ZZ"), nil)
 		assert.NoError(t, err)
 
 		err = verificationStrategy(msg, t)

@@ -22,9 +22,11 @@ type Signup struct {
 	Zip             string
 	Country         string
 	Coords          string
-	TargetChapterId int    `json:"target_chapter_id"`
-	SourceChapterId int    `json:"source_chapter_id"`
-	ActivistLevel   string `json:"activist_level"`
+	TargetChapterId int `json:"target_chapter_id"`
+	// Must not be set together with TargetChapterId.
+	TargetChapterIds []int  `json:"target_chapter_ids,omitempty"`
+	SourceChapterId  int    `json:"source_chapter_id"`
+	ActivistLevel    string `json:"activist_level"`
 }
 
 func Enqueue(signup Signup) error {

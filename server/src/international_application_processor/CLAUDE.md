@@ -7,7 +7,7 @@ See [README.md](README.md) for what this package does.
 - `onboarding_mailer_test.go` (`TestBuildOnboardingEmailMessage`): ordinary
   unit tests of `buildOnboardingEmailMessage`; run by default.
 - `mailer_integration_test.go` (`TestMailIntegration`): renders each onboarding
-  email variant (SF Bay, nearby chapter, CA/non-CA with no nearby chapter) to
+  email variant (SF Bay, nearby chapter, branch, CA/non-CA with no nearby chapter) to
   an HTML file for visual review. It is skipped unless this flag is passed:
 
   ```bash

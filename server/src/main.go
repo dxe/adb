@@ -2034,7 +2034,10 @@ func (c MainController) InternationalFormHandler(w http.ResponseWriter, r *http.
 		}
 
 		err = model.SubmitInternationalForm(c.db, formData)
-
+		if errors.Is(err, model.ErrInvalidChapterChoice) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			log.Println(err.Error())
 			log.Println(formData)

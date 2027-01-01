@@ -1,8 +1,8 @@
 package international_application_processor
 
 import (
+	"strings"
 	"testing"
-
 	"time"
 
 	"github.com/dxe/adb/model"
@@ -31,7 +31,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nil)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nil}})
 
 			// Assert
 			assert.NoError(t, err)
@@ -59,7 +59,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 			}
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nextEvent)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nextEvent}})
 
 			// Assert
 			assert.NoError(t, err)
@@ -87,7 +87,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nil)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nil}})
 
 			// Assert
 			assert.NoError(t, err)
@@ -118,7 +118,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 			}
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nextEvent)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nextEvent}})
 
 			// Assert
 			assert.NoError(t, err)
@@ -140,7 +140,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nil)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nil}})
 
 			// Assert
 			assert.NoError(t, err)
@@ -163,7 +163,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nil)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nil}})
 
 			// Assert
 			assert.NoError(t, err)
@@ -183,13 +183,76 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nil)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nil}})
 
 			// Assert
 			assert.NoError(t, err)
 			assert.NotNil(t, msg)
 			assert.Contains(t, msg.CC, californiaCoordinator.Address)
 		})
+	})
+
+	t.Run("ForBranch", func(t *testing.T) {
+		newBranch := func() *model.ChapterWithToken {
+			return testfixtures.NewChapterBuilder().
+				WithName("Branchville").
+				WithFbURL("https://facebook.com/branchville").
+				WithEmail("branch@example.org").
+				WithOrganizers(model.Organizers{{Email: "shared@example.org"}}).
+				Build()
+		}
+		formData := testfixtures.NewInternationalFormDataBuilder().Build()
+
+		t.Run("CombinesBothChapters", func(t *testing.T) {
+			mainChapter := testfixtures.NewChapterBuilder().
+				WithName("Maintown").
+				WithFbURL("https://facebook.com/maintown").
+				WithEmail("main@example.org").
+				WithOrganizers(model.Organizers{{Email: "Shared@example.org"}}).
+				Build()
+
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{
+				{newBranch(), &model.ExternalEvent{ID: "1", Name: "Branch Event"}},
+				{mainChapter, &model.ExternalEvent{ID: "2", Name: "Main Event"}},
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"branch@example.org", "shared@example.org", "main@example.org"}, msg.CC)
+			require.Contains(t, msg.BodyHTML, "DxE Branchville is a branch of DxE Maintown")
+			require.Contains(t, msg.BodyHTML, "Nearby chapter: Branchville (branch of Maintown)")
+			_, sections, _ := strings.Cut(msg.BodyHTML, "<strong>DxE Branchville</strong>")
+			branchSection, mainSection, found := strings.Cut(sections, "<strong>DxE Maintown</strong>")
+			require.True(t, found)
+			for _, want := range []string{"facebook.com/branchville", "branch@example.org", "Branch Event"} {
+				require.Contains(t, branchSection, want)
+				require.NotContains(t, mainSection, want)
+			}
+			for _, want := range []string{"facebook.com/maintown", "main@example.org", "Main Event"} {
+				require.Contains(t, mainSection, want)
+				require.NotContains(t, branchSection, want)
+			}
+		})
+
+		t.Run("CCsSFBayContactsForSFBayBranch", func(t *testing.T) {
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{newBranch(), nil}, {makeSfBayChapter(), nil}})
+
+			require.NoError(t, err)
+			require.Equal(t, globalCoordinator.Address, msg.FromAddress)
+			require.Equal(t, []string{"branch@example.org", "shared@example.org", sfBayCoordinator.Address, developmentEmail}, msg.CC)
+		})
+	})
+
+	t.Run("ForChosenChapter", func(t *testing.T) {
+		for _, chapter := range []*model.ChapterWithToken{testfixtures.NewChapterBuilder().Build(), makeSfBayChapter()} {
+			formData := testfixtures.NewInternationalFormDataBuilder().WithChapterID(chapter.ChapterID).Build()
+
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nil}})
+
+			require.NoError(t, err)
+			require.NotContains(t, msg.BodyHTML, "near you")
+			require.NotContains(t, msg.BodyHTML, "you're near")
+			require.Contains(t, msg.BodyHTML, "Chosen chapter: "+chapter.Name)
+		}
 	})
 
 	t.Run("ForCaOrganizerNotNearAnyChapter", func(t *testing.T) {
@@ -203,7 +266,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, nil, nil)
+			msg, err := buildOnboardingEmailMessage(formData, nil)
 
 			// Assert
 			assert.NoError(t, err)
@@ -230,7 +293,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, nil, nil)
+			msg, err := buildOnboardingEmailMessage(formData, nil)
 
 			// Assert
 			assert.NoError(t, err)
@@ -260,7 +323,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 				Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, nil, nil)
+			msg, err := buildOnboardingEmailMessage(formData, nil)
 
 			// Assert
 			require.NoError(t, err)
@@ -280,7 +343,7 @@ func TestBuildOnboardingEmailMessage(t *testing.T) {
 			chapter := testfixtures.NewChapterBuilder().WithName("EsperantoLand").Build()
 
 			// Act
-			msg, err := buildOnboardingEmailMessage(formData, chapter, nil)
+			msg, err := buildOnboardingEmailMessage(formData, []onboardingChapter{{chapter, nil}})
 
 			// Assert
 			require.NoError(t, err)

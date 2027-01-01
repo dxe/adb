@@ -13,13 +13,8 @@ import (
 	"github.com/pkg/errors"
 )
 
-func sendOnboardingEmail(db *sqlx.DB, formData model.InternationalFormData, chapter *model.ChapterWithToken) error {
-	nextEvent, err := getNextEventOrNil(db, chapter)
-	if err != nil {
-		log.Println("error getting next event:", err)
-	}
-
-	msg, err := buildOnboardingEmailMessage(formData, chapter, nextEvent)
+func sendOnboardingEmail(formData model.InternationalFormData, chapters []onboardingChapter) error {
+	msg, err := buildOnboardingEmailMessage(formData, chapters)
 	if err != nil {
 		return errors.Wrap(err, "error building email message")
 	}
@@ -34,12 +29,8 @@ func sendOnboardingEmail(db *sqlx.DB, formData model.InternationalFormData, chap
 }
 
 // getNextEventOrNil retrieves the next event for the given chapter within a
-// time range. If no events are found, or if `chapter` is nil, it returns nil.
+// time range. If no events are found, it returns nil.
 func getNextEventOrNil(db *sqlx.DB, chapter *model.ChapterWithToken) (*model.ExternalEvent, error) {
-	if chapter == nil {
-		return nil, nil
-	}
-
 	if chapter.FacebookPageID == 0 {
 		return nil, errors.New("chapter ID cannot be 0")
 	}
