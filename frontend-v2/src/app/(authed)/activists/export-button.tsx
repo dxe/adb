@@ -81,7 +81,7 @@ export function ExportButton({
 
   const isBusy = isExporting || isCopying
 
-  const runCopy = async () => {
+  const runCopy = async ({ includeHeaders }: { includeHeaders: boolean }) => {
     if (isBusy || tooManySelected) return
     const controller = abortControllerRef.current
     if (!controller) return
@@ -96,7 +96,9 @@ export function ExportButton({
     )
     try {
       const [, tsv] = await Promise.all([
-        writeTsvToClipboard(tsvPromise),
+        writeTsvToClipboard(
+          includeHeaders ? tsvPromise : tsvPromise.then(removeHeaderRow),
+        ),
         tsvPromise,
       ])
       if (signal.aborted) return
@@ -186,11 +188,23 @@ export function ExportButton({
             disabled={tooManySelected}
             onClick={() => {
               setIsMenuOpen(false)
-              runCopy()
+              runCopy({ includeHeaders: true })
             }}
           >
-            Copy to clipboard
+            Copy with headers
           </button>
+          <button
+            type="button"
+            className={menuItemClassName}
+            disabled={tooManySelected}
+            onClick={() => {
+              setIsMenuOpen(false)
+              runCopy({ includeHeaders: false })
+            }}
+          >
+            Copy without headers
+          </button>
+          <div role="separator" className="my-1 h-px bg-border" />
           <button
             type="button"
             className={menuItemClassName}
@@ -204,7 +218,7 @@ export function ExportButton({
               )
             }}
           >
-            CSV
+            Download CSV
           </button>
           <button
             type="button"
@@ -219,7 +233,7 @@ export function ExportButton({
               )
             }}
           >
-            Spoke CSV
+            Download Spoke CSV
           </button>
         </div>
       </PopoverContent>
@@ -236,6 +250,11 @@ function countDataRows(tsv: string) {
     newlines++
   }
   return Math.max(newlines - 1, 0)
+}
+
+// Removes the first line of a TSV export, which is always the header row.
+function removeHeaderRow(tsv: string) {
+  return tsv.slice(tsv.indexOf('\n') + 1)
 }
 
 // Writes TSV to the clipboard via the async Clipboard API, as both plain text
